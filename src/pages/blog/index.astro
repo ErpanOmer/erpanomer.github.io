@@ -58,7 +58,7 @@ const initial = JSON.stringify({ page, options, error }).replace(/</g,'\\u003c')
                 <div class="sidebar-heading"><h2>按兴趣探索</h2><span>TOP 10</span></div>
                 <div id="tag-list" class="catalog-tags">
                     <a href="/blog" class:list={['catalog-tag', { active: !options.tag }]} data-tag="">全部文章 <span>{count(meta?.total)}</span></a>
-                    {meta?.tags.slice(0, TOP_TAG_LIMIT).map(tag=><a href={`/blog?tag=${encodeURIComponent(tag.name)}`} class:list={['catalog-tag', {active:options.tag===tag.name}]} data-tag={tag.name} aria-current={options.tag===tag.name?'true':undefined}>{tag.name}<span>{tag.count}</span></a>)}
+                    {meta?.tags.slice(0, TOP_TAG_LIMIT).map(tag=><a href={`/blog?tag=${encodeURIComponent(tag.name)}`} rel="nofollow" class:list={['catalog-tag', {active:options.tag===tag.name}]} data-tag={tag.name} aria-current={options.tag===tag.name?'true':undefined}>{tag.name}<span>{tag.count}</span></a>)}
                 </div>
             </aside>
             <section class="catalog-main" aria-label="文章列表">
@@ -73,7 +73,7 @@ const initial = JSON.stringify({ page, options, error }).replace(/</g,'\\u003c')
                 <p id="catalog-error" class="catalog-error" role="alert" hidden={!error}>{error} <a href="/blog">重新加载列表</a></p>
                 <div id="post-list" class="post-list" aria-busy="false">{page.items.map((post, index)=><Fragment set:html={renderPostCard(post, true, index < 3)} />)}</div>
                 <div class="catalog-empty" id="catalog-empty" hidden={!!page.items.length||!!error}><h2>没有找到相关文章</h2><p>试试其他关键词，或换一个感兴趣的标签。</p><a class="text-action" href="/blog">查看全部文章 →</a></div>
-                <div class="load-zone" id="load-zone"><a class="button-secondary load-more" id="load-more" href={`?${nextParams}`} hidden={!page.hasMore}>加载更多文章</a><p id="load-status" role="status" aria-live="polite">{!page.hasMore&&page.items.length?'已经读到这里的全部文章了。':''}</p><div id="load-sentinel" aria-hidden="true"></div></div>
+                <div class="load-zone" id="load-zone"><a class="button-secondary load-more" id="load-more" href={`?${nextParams}`} rel="nofollow" hidden={!page.hasMore}>加载更多文章</a><p id="load-status" role="status" aria-live="polite">{!page.hasMore&&page.items.length?'已经读到这里的全部文章了。':''}</p><div id="load-sentinel" aria-hidden="true"></div></div>
             </section>
         </div>
     </div>

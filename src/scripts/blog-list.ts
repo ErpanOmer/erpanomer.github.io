@@ -55,7 +55,7 @@ function initCatalog() {
                 stat.title = value === null ? '数据暂不可用' : value.toLocaleString('zh-CN');
                 stat.setAttribute('aria-label', stat.title);
             }
-            tags.innerHTML = `<a href="/blog" class="catalog-tag${!options.tag?' active':''}" data-tag="">全部文章 <span>${page.meta.total}</span></a>` + page.meta.tags.slice(0, TOP_TAG_LIMIT).map(tag=>`<a href="/blog?tag=${encodeURIComponent(tag.name)}" class="catalog-tag${options.tag===tag.name?' active':''}" data-tag="${escapeHtml(tag.name)}"${options.tag===tag.name?' aria-current="true"':''}>${escapeHtml(tag.name)}<span>${tag.count}</span></a>`).join('');
+            tags.innerHTML = `<a href="/blog" class="catalog-tag${!options.tag?' active':''}" data-tag="">全部文章 <span>${page.meta.total}</span></a>` + page.meta.tags.slice(0, TOP_TAG_LIMIT).map(tag=>`<a href="/blog?tag=${encodeURIComponent(tag.name)}" rel="nofollow" class="catalog-tag${options.tag===tag.name?' active':''}" data-tag="${escapeHtml(tag.name)}"${options.tag===tag.name?' aria-current="true"':''}>${escapeHtml(tag.name)}<span>${tag.count}</span></a>`).join('');
         }
         status.textContent = !page.hasMore&&page.items.length ? '已经读到这里的全部文章了。' : '';
     };
