@@ -198,7 +198,15 @@ export async function proxyRequest(
             try {
                 const cached = await edgeCache.match(cacheKey);
                 if (cached) {
-                    return { response: cached };
+                    // Workers Cache API responses have immutable headers; wrap in a new Response
+                    // with cloned Headers so Astro's middleware/render pipeline can safely mutate them.
+                    return {
+                        response: new Response(cached.body, {
+                            status: cached.status,
+                            statusText: cached.statusText,
+                            headers: new Headers(cached.headers),
+                        }),
+                    };
                 }
             } catch {
                 // Fall through to upstream fetch on cache read error

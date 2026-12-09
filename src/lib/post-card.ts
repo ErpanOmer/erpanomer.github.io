@@ -24,12 +24,13 @@ export function getPostCoverUrl(value: string | null): string | null {
         return null;
     }
 }
-export function renderPostCard(post: PostSummary, withCover = true): string {
+export function renderPostCard(post: PostSummary, withCover = true, eager = false): string {
     const date = new Date(post.pubDate);
     const displayDate = Number.isNaN(date.getTime()) ? '未知日期' : date.toLocaleDateString('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Shanghai' });
     const href = `/blog/${encodeURIComponent(post.slug)}`;
     const cover = withCover ? getPostCoverUrl(post.cover) : null;
     const count = (value: number | null) => value === null ? '—' : new Intl.NumberFormat('zh-CN').format(value);
+    const loadingAttr = eager ? 'eager' : 'lazy';
     return `<article class="post-row" data-post-slug="${escapeHtml(post.slug)}">
         <div class="post-copy">
             <div class="post-date"><time datetime="${escapeHtml(post.pubDate)}">${displayDate}</time><span>${escapeHtml(post.author)}</span></div>
@@ -37,6 +38,6 @@ export function renderPostCard(post: PostSummary, withCover = true): string {
             <p class="post-description">${escapeHtml(post.description)}</p>
             <div class="post-bottom"><div class="post-tags">${post.tags.slice(0,3).map(tag=>`<a href="/blog?tag=${encodeURIComponent(tag)}">${escapeHtml(tag)}</a>`).join('')}</div>
             <div class="post-counts"><span>${count(post.views)} 阅读</span><span>${count(post.likes)} 点赞</span></div></div>
-        </div>${cover ? `<a class="post-cover" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(cover)}" alt="" width="320" height="180" loading="lazy" decoding="async" /></a>` : ''}
+        </div>${cover ? `<a class="post-cover" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(cover)}" alt="" width="320" height="180" loading="${loadingAttr}" decoding="async" /></a>` : ''}
     </article>`;
 }

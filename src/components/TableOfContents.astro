@@ -22,7 +22,7 @@ interface Heading {
         <!-- Active Indicator Line -->
         <div
             id="toc-indicator"
-            class="absolute left-[-1.5px] top-0 w-[3px] h-6 bg-indigo-500 rounded-r shadow-[0_0_10px_rgba(99,102,241,0.5)] transition-all duration-300 ease-out opacity-0 pointer-events-none"
+            class="absolute left-[-1.5px] top-0 w-[3px] h-6 bg-indigo-500 rounded-r transition-all duration-200 ease-out opacity-0 pointer-events-none"
         >
         </div>
 
@@ -53,48 +53,38 @@ interface Heading {
 </style>
 
 <script>
-    document.addEventListener("DOMContentLoaded", () => {
-        // 1. Spy Scroll Logic
-        const observer = new IntersectionObserver(
-            (entries) => {
-                entries.forEach((entry) => {
-                    const id = entry.target.getAttribute("id");
-                    if (entry.isIntersecting) {
-                        updateActive(id);
-                    }
-                });
-            },
-            { rootMargin: "-100px 0px -66% 0px" },
-        );
-
-        document
-            .querySelectorAll(".prose h1, .prose h2, .prose h3, .prose h4")
-            .forEach((section) => {
-                observer.observe(section);
-            });
-
+    function initTocScrollSpy() {
         const tocList = document.getElementById("toc-list");
         const indicator = document.getElementById("toc-indicator");
+        if (!tocList) return;
+
+        const headingEls = Array.from(
+            document.querySelectorAll<HTMLElement>(
+                ".prose-blog h1[id], .prose-blog h2[id], .prose-blog h3[id], .prose-blog h4[id], .prose-blog h5[id], .prose-blog h6[id]",
+            ),
+        );
+        if (headingEls.length === 0) return;
+
+        let currentActiveId: string | null = null;
+        let ticking = false;
 
         function updateActive(id: string | null) {
-            if (!id) return;
+            if (!id || id === currentActiveId) return;
+            currentActiveId = id;
 
-            document
+            tocList!
                 .querySelectorAll(".toc-item")
                 .forEach((item) => item.classList.remove("active"));
 
-            const activeLink = document.querySelector(
+            const activeLink = tocList!.querySelector(
                 `.toc-item[data-slug="${CSS.escape(id)}"]`,
             );
             if (activeLink) {
                 activeLink.classList.add("active");
 
-                if (indicator && tocList) {
-                    const listRect = tocList.getBoundingClientRect();
+                if (indicator) {
+                    const listRect = tocList!.getBoundingClientRect();
                     const linkRect = activeLink.getBoundingClientRect();
-
-                    // Calculate relative top position
-                    // Since toc-list is not scrolling internally anymore in this version, just diff
                     const relativeTop = linkRect.top - listRect.top;
 
                     indicator.style.transform = `translateY(${relativeTop}px)`;
@@ -104,12 +94,44 @@ interface Heading {
             }
         }
 
-        // Initialize indicator position
-        setTimeout(() => {
-            const activeLink = document.querySelector('.toc-item.active');
-            if (activeLink) {
-                updateActive(activeLink.getAttribute('data-slug'));
+        function computeActiveHeading() {
+            ticking = false;
+            const threshold = 140;
+            const atBottom =
+                window.innerHeight + window.scrollY >=
+                document.documentElement.scrollHeight - 40;
+
+            if (atBottom) {
+                updateActive(headingEls[headingEls.length - 1].id);
+                return;
             }
-        }, 100);
-    });
+
+            let activeId = headingEls[0].id;
+            for (const heading of headingEls) {
+                if (heading.getBoundingClientRect().top <= threshold) {
+                    activeId = heading.id;
+                } else {
+                    break;
+                }
+            }
+            updateActive(activeId);
+        }
+
+        const onScroll = () => {
+            if (!ticking) {
+                ticking = true;
+                requestAnimationFrame(computeActiveHeading);
+            }
+        };
+
+        window.addEventListener("scroll", onScroll, { passive: true });
+        window.addEventListener("resize", onScroll, { passive: true });
+        requestAnimationFrame(computeActiveHeading);
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initTocScrollSpy);
+    } else {
+        initTocScrollSpy();
+    }
 </script>

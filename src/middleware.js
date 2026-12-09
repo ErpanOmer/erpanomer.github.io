@@ -30,7 +30,7 @@ const HTML_CSP = [
     "script-src 'self' 'unsafe-inline' https://giscus.app",
     "style-src 'self' 'unsafe-inline' https://giscus.app",
     "img-src 'self' data: blob: https:",
-    "font-src 'self' https://fonts.gstatic.com data:",
+    "font-src 'self' data:",
     "connect-src 'self' https: http:",
     "frame-src https://giscus.app",
     "object-src 'none'",

@@ -71,7 +71,7 @@ const initial = JSON.stringify({ page, options, error }).replace(/</g,'\\u003c')
                 <div class="catalog-result-heading"><p id="result-count">{options.tag ? `${options.tag} · ` : ''}{meta ? `${meta.matchingTotal} 篇文章` : '文章列表'}</p><a href="/blog" id="reset-filters" class="text-action" hidden={!options.q&&!options.tag&&options.sort==='latest'}>重置筛选</a></div>
                 <p class="catalog-notice" id="catalog-notice" hidden={page.source!=='static'}>当前展示本地静态文章，阅读与点赞统计暂不可用。</p>
                 <p id="catalog-error" class="catalog-error" role="alert" hidden={!error}>{error} <a href="/blog">重新加载列表</a></p>
-                <div id="post-list" class="post-list" aria-busy="false">{page.items.map(post=><Fragment set:html={renderPostCard(post)} />)}</div>
+                <div id="post-list" class="post-list" aria-busy="false">{page.items.map((post, index)=><Fragment set:html={renderPostCard(post, true, index < 3)} />)}</div>
                 <div class="catalog-empty" id="catalog-empty" hidden={!!page.items.length||!!error}><h2>没有找到相关文章</h2><p>试试其他关键词，或换一个感兴趣的标签。</p><a class="text-action" href="/blog">查看全部文章 →</a></div>
                 <div class="load-zone" id="load-zone"><a class="button-secondary load-more" id="load-more" href={`?${nextParams}`} hidden={!page.hasMore}>加载更多文章</a><p id="load-status" role="status" aria-live="polite">{!page.hasMore&&page.items.length?'已经读到这里的全部文章了。':''}</p><div id="load-sentinel" aria-hidden="true"></div></div>
             </section>

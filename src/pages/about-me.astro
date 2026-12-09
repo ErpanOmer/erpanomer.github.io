@@ -174,34 +174,33 @@ const expertise = [
             <ContentPlatformGrid socialStats={socialStats} websiteStats={websiteStats} siteVisits={siteVisits} />
         </section>
 
-        <section class="flex flex-col gap-5 rounded-xl border border-gh-border bg-gh-surface p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+        <section class="flex flex-col gap-5 rounded-xl border border-gh-border bg-[#12171f] p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
             <div>
-                <h2 class="text-xl font-bold text-white sm:text-2xl">合作与交流</h2>
+                <p class="eyebrow">COLLABORATION</p>
+                <h2 class="mt-2 text-xl font-bold text-white sm:text-2xl">合作与交流</h2>
                 <p class="mt-2 text-sm leading-6 text-gh-muted">
                     大型前端、Electron、Shopify 或 Cloudflare 边缘架构相关项目，欢迎直接联系。
                 </p>
             </div>
             <a
                 href="mailto:erpanomer@gmail.com"
-                class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-indigo-500 px-5 text-sm font-bold text-white transition-all hover:-translate-y-0.5 hover:bg-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 focus-visible:ring-offset-2 focus-visible:ring-offset-gh-bg"
+                class="button-primary shrink-0"
             >
-                erpanomer@gmail.com
+                erpanomer@gmail.com <span aria-hidden="true">↗</span>
             </a>
         </section>
 
-        <section class="pt-16 sm:pt-20" aria-labelledby="comments-title">
-            <div class="text-center">
-                <p class="text-xs font-semibold uppercase tracking-[0.22em] text-indigo-400">
-                    Discussion
-                </p>
+        <section class="pt-14 sm:pt-16" aria-labelledby="comments-title">
+            <div class="mb-6">
+                <p class="eyebrow">DISCUSSION</p>
                 <h2
                     id="comments-title"
-                    class="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl"
+                    class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl"
                 >
                     留言与交流
                 </h2>
             </div>
-            <div class="mt-7 rounded-xl border border-gh-border bg-gh-surface/40 p-4 sm:p-6">
+            <div class="rounded-xl border border-gh-border bg-[#12171f] p-4 sm:p-6">
                 <Giscus />
             </div>
         </section>
@@ -215,7 +214,7 @@ const expertise = [
     .about-intro-top > a { font-size:12px; }
     .about-intro-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:6rem; padding-block:3rem; }
     .about-identity img { width:64px; height:64px; border:1px solid #30363d; border-radius:50%; object-fit:cover; }
-    .about-identity h1 { margin:1.25rem 0 .75rem; font-family:Arial,Helvetica,sans-serif; font-size:clamp(2.75rem,4.5vw,4rem); font-weight:400; line-height:1.1; letter-spacing:-.045em; color:#f0f3f6; }
+    .about-identity h1 { margin:1.25rem 0 .75rem; font-family:var(--font-sans); font-size:clamp(2.5rem,4.5vw,3.75rem); font-weight:700; line-height:1.1; letter-spacing:-.03em; color:#f0f3f6; }
     .about-identity h1 > span { color:#818cf8; }
     .about-identity > p { color:#a1aab4; font-size:14px; line-height:1.8; }
     .about-story { max-width:31rem; }
@@ -233,7 +232,7 @@ const expertise = [
     .about-expertise { padding-block:3.5rem; scroll-margin-top:4rem; }
     .about-platforms { padding-block:3.5rem; border-top:1px solid #30363d; }
     .about-section-heading { display:flex; align-items:end; justify-content:space-between; gap:1.5rem; margin-bottom:1.75rem; }
-    .about-section-heading h2 { margin-top:.625rem; color:#e6edf3; font-size:26px; font-weight:500; letter-spacing:-.025em; }
+    .about-section-heading h2 { margin-top:.625rem; color:#f0f3f6; font-size:clamp(1.5rem,2.5vw,1.875rem); font-weight:700; letter-spacing:-.025em; }
     .about-section-heading > p { max-width:23rem; color:#8b949e; font-size:13px; line-height:1.8; }
     .about-expertise-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem; }
     .expertise-card { --expertise-accent:#a1a2ee; --expertise-tint:135,133,220; display:flex; flex-direction:column; min-width:0; padding:1.75rem; border:1px solid #30363d; border-radius:14px; background:radial-gradient(ellipse at 90% 0%,rgba(var(--expertise-tint),.09),transparent 65%),#12171f; }

@@ -8,7 +8,12 @@ import {
     type SocialMetric,
 } from "@/lib/social-stats";
 
-interface Props { socialStats: import('@/lib/social-stats').SocialStatsResult; websiteStats: CatalogMeta | null; siteVisits: number | null; }
+interface Props {
+    socialStats: import('@/lib/social-stats').SocialStatsResult;
+    websiteStats: CatalogMeta | null;
+    siteVisits: number | null;
+}
+
 const { socialStats, websiteStats, siteVisits } = Astro.props;
 const combinedStats = combineInfluenceStats(socialStats, websiteStats);
 
@@ -26,22 +31,20 @@ const metricCards: Array<{ metric: SocialMetric; label: string }> = [
     class="section-space"
     aria-labelledby="social-achievements-title"
 >
-    <div class="mb-8 sm:mb-10">
-        <p class="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-indigo-400 sm:text-sm">
-            Achievements
-        </p>
-        <h2
-            id="social-achievements-title"
-            class="text-3xl font-extrabold tracking-tight text-white sm:text-4xl"
-        >
-            成就与影响力
-        </h2>
-        <p class="mt-3 max-w-xl text-sm text-gh-muted sm:text-base">
-            本站与各内容平台的共同积累。阅读、点赞与发布篇次直接累加，含跨平台分发。
-        </p>
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">ACHIEVEMENTS</p>
+            <h2 id="social-achievements-title">成就与影响力</h2>
+            <p class="max-w-xl">
+                本站与各内容平台的共同积累。阅读、点赞与发布篇次直接累加，含跨平台分发。
+            </p>
+        </div>
+        <a href="/about-me#platforms-title" class="text-action shrink-0">
+            关于与经历 <span aria-hidden="true">↗</span>
+        </a>
     </div>
 
-    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
+    <dl class="editorial-stats-grid">
         {
             metricCards.map((card, index) => {
                 const exactValue = combinedStats.totals[card.metric];
@@ -56,27 +59,30 @@ const metricCards: Array<{ metric: SocialMetric; label: string }> = [
                 return (
                     <div
                         class:list={[
-                            "group relative",
-                            index === metricCards.length - 1 &&
-                                "col-span-2 sm:col-span-1",
+                            "editorial-stat-cell",
+                            index === metricCards.length - 1 && "col-span-2 sm:col-span-1",
+                            index > 0 && "lg:border-l",
+                            index % 2 === 1 && "border-l sm:border-l-0",
+                            index >= 2 && "border-t sm:border-t-0",
+                            index % 3 !== 0 && "sm:border-l",
+                            index >= 3 && "sm:border-t lg:border-t-0",
                         ]}
                     >
-                        <div class="absolute -inset-0.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 opacity-0 blur transition duration-500 group-hover:opacity-20 group-focus-within:opacity-20" />
-                        <div class="relative rounded-xl border border-gh-border bg-gh-surface px-4 py-5 text-center transition-all duration-300 group-hover:-translate-y-0.5 group-hover:border-gh-muted sm:px-5 sm:py-6">
-                            <div class="mx-auto mb-3 h-1.5 w-8 rounded-full bg-gradient-to-r from-indigo-500 to-purple-500 opacity-70 transition-all duration-300 group-hover:w-12 group-hover:opacity-100" />
-                            <dt class="text-sm font-semibold text-gh-text sm:text-base">
-                                {card.label}
-                            </dt>
-                            <dd
-                                data-influence-metric={card.metric}
-                                data-exact-value={isUnavailable ? undefined : exactValue}
-                                class="mt-2 text-2xl font-extrabold tracking-tight tabular-nums text-white sm:text-3xl lg:text-[1.85rem] lg:leading-tight"
-                                title={accessibleValue}
-                                aria-label={accessibleValue}
-                            >
-                                {compactValue}
-                            </dd>
-                        </div>
+                        <dt class="text-xs font-medium text-gh-muted">
+                            {card.label}
+                        </dt>
+                        <dd
+                            data-influence-metric={card.metric}
+                            data-exact-value={isUnavailable ? undefined : exactValue}
+                            class:list={[
+                                "mt-2 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl",
+                                index === 0 ? "text-indigo-300" : "text-[#f0f3f6]",
+                            ]}
+                            title={accessibleValue}
+                            aria-label={accessibleValue}
+                        >
+                            {compactValue}
+                        </dd>
                     </div>
                 );
             })
@@ -85,11 +91,9 @@ const metricCards: Array<{ metric: SocialMetric; label: string }> = [
     {socialStats.status === 'unavailable' && <p class="catalog-notice">外部平台数据暂不可用，当前汇总仅包含本站已获得的数据。</p>}
     {!websiteStats && <p class="catalog-notice">本站文章统计暂不可用，已保留各平台的现有统计。</p>}
 
-    <div class="mb-5 mt-12 sm:mt-14">
-        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-indigo-400">
-            Publishing Network
-        </p>
-        <h3 class="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+    <div class="mb-6 mt-12 sm:mt-14">
+        <p class="eyebrow">PUBLISHING NETWORK</p>
+        <h3 class="mt-2 text-xl font-semibold tracking-tight text-white sm:text-2xl">
             我的内容矩阵
         </h3>
     </div>

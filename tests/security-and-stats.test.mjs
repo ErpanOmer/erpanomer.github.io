@@ -247,3 +247,46 @@ test('requireAdmin enforces secret token, fails closed in prod, and supports loc
     assert.equal((await requireAdmin(prodReq('dev-website-admin-token'), {}))?.status, 503);
     assert.equal(await requireAdmin(localReq('dev-website-admin-token'), {}), null);
 });
+
+test('proxyRequest clones immutable headers on Cache API hits so Astro can safely mutate headers', async () => {
+    const target = { name: 'leetcode', origin: 'https://leetcode-3d8.pages.dev' };
+    const cachedBody = 'console.log("cached");';
+    const immutableResponse = new Response(cachedBody, {
+        status: 200,
+        headers: {
+            'Content-Type': 'application/javascript',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Proxy-By': 'Astro-SSR',
+        },
+    });
+    // Simulate Cloudflare Workers Cache API immutable Headers guard
+    immutableResponse.headers.set = () => {
+        throw new TypeError("Can't modify immutable headers.");
+    };
+    immutableResponse.headers.append = () => {
+        throw new TypeError("Can't modify immutable headers.");
+    };
+
+    const fakeCache = {
+        async match() {
+            return immutableResponse;
+        },
+        async put() {},
+    };
+
+    const result = await proxyRequest(
+        new Request('https://erpanomer.nurverse.com/projects/leetcode/assets/test.js'),
+        target,
+        '/assets/test.js',
+        { cache: fakeCache },
+    );
+
+    assert.ok(result.response);
+    assert.equal(result.response.status, 200);
+    assert.doesNotThrow(() => {
+        result.response.headers.set('X-Test-Mutable', '1');
+    });
+    assert.equal(result.response.headers.get('X-Test-Mutable'), '1');
+    assert.equal(result.response.headers.get('X-Proxy-By'), 'Astro-SSR');
+    assert.equal(await result.response.text(), cachedBody);
+});

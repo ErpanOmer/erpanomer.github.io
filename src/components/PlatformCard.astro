@@ -2,87 +2,89 @@
 import SocialPlatformLogo from '@/components/SocialPlatformLogo.astro';
 import { formatCompactCount, formatExactCount } from '@/lib/social-stats';
 import type { PlatformCardConfig, PlatformCardStats, PlatformCardMetric } from '@/lib/platform-card';
-interface Props { platform: PlatformCardConfig; stats: PlatformCardStats | null; unavailable: boolean; }
-const { platform, stats, unavailable: isUnavailable } = Astro.props;
-const metricLabels: Record<PlatformCardMetric,string> = {
-    article_count:'文章',follower_count:'粉丝',view_count:'阅读',favorite_count:'收藏',like_count:'点赞',site_visits:'访问',
+
+interface Props {
+    platform: PlatformCardConfig;
+    stats: PlatformCardStats | null;
+    unavailable: boolean;
+    spanClass?: string;
+}
+
+const { platform, stats, unavailable: isUnavailable, spanClass } = Astro.props;
+const metricLabels: Record<PlatformCardMetric, string> = {
+    article_count: '文章',
+    follower_count: '粉丝',
+    view_count: '阅读',
+    favorite_count: '收藏',
+    like_count: '点赞',
+    site_visits: '访问',
 };
-const primaryMetricOrder: PlatformCardMetric[] = ['view_count','follower_count','article_count','site_visits'];
-const secondaryMetricOrder: PlatformCardMetric[] = ['like_count','favorite_count'];
-const filledLogoPlatforms = new Set(['csdn','segmentfault','zhihu','51cto','wechat','juejin','cnblogs','website']);
+const primaryMetricOrder: PlatformCardMetric[] = ['view_count', 'follower_count', 'article_count', 'site_visits'];
+const secondaryMetricOrder: PlatformCardMetric[] = ['like_count', 'favorite_count'];
+const filledLogoPlatforms = new Set(['csdn', 'segmentfault', 'zhihu', '51cto', 'wechat', 'juejin', 'cnblogs', 'website']);
 const enlargedLogoPlatforms = new Set(['juejin']);
 const hasMetrics = Boolean(stats?.availableMetrics.length);
-const primaryMetrics = primaryMetricOrder.filter(metric=>stats?.availableMetrics.includes(metric));
-const secondaryMetrics = secondaryMetricOrder.filter(metric=>stats?.availableMetrics.includes(metric));
+const primaryMetrics = primaryMetricOrder.filter((metric) => stats?.availableMetrics.includes(metric));
+const secondaryMetrics = secondaryMetricOrder.filter((metric) => stats?.availableMetrics.includes(metric));
 const featuredMetric = primaryMetrics[0] ?? secondaryMetrics[0] ?? null;
-const detailMetrics = primaryMetrics.filter(metric=>metric!==featuredMetric).slice(0,2);
-const footerMetrics = secondaryMetrics.filter(metric=>metric!==featuredMetric);
+const detailMetrics = primaryMetrics.filter((metric) => metric !== featuredMetric).slice(0, 2);
+const footerMetrics = secondaryMetrics.filter((metric) => metric !== featuredMetric);
 const profileUrl = platform.linkEnabled ? platform.profileUrl : null;
 const unavailableLabel = isUnavailable ? '数据暂时不可用' : platform.emptyTitle ?? '暂不可用';
-const unavailableDescription = platform.id==='wechat' ? '扫码关注，点击卡片查看内容' : platform.emptyDescription ?? null;
+const unavailableDescription = platform.id === 'wechat' ? '扫码关注，点击卡片查看内容' : platform.emptyDescription ?? null;
 ---
 <div
     data-platform-card={platform.id}
     class:list={[
-        "group relative h-full",
-        profileUrl && "cursor-pointer",
+        'group relative h-full',
+        spanClass,
+        profileUrl && 'cursor-pointer',
     ]}
 >
-    <div
-        class="absolute -inset-0.5 rounded-xl opacity-0 blur transition duration-500 group-hover:opacity-20 group-focus-within:opacity-20"
-        style={`background: linear-gradient(110deg, ${platform.brandColor}, #8b5cf6);`}
-    />
-
-    <article class="relative flex h-full min-h-[13.5rem] flex-col overflow-hidden rounded-xl border border-gh-border bg-gh-surface p-5 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:border-gh-muted focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-400/40 sm:p-6">
+    <article class="relative flex h-full min-h-[12.75rem] flex-col overflow-hidden rounded-xl border border-gh-border bg-[#12171f] p-5 transition-colors duration-200 group-hover:border-indigo-400/45 group-hover:bg-gh-surface focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-400/40 sm:p-6">
+        <!-- Tasteful 1px top brand hairline (replaces heavy radial glow) -->
         <div
-            class="pointer-events-none absolute -right-20 -top-24 h-48 w-48 rounded-full opacity-[0.08] blur-3xl transition-opacity duration-500 group-hover:opacity-[0.14]"
-            style={`background-color: ${platform.brandColor};`}
-        />
-        <div
-            class="absolute inset-x-0 top-0 h-px opacity-60 transition-opacity duration-300 group-hover:opacity-100"
+            class="absolute inset-x-0 top-0 h-px opacity-45 transition-opacity duration-200 group-hover:opacity-90"
             style={`background: linear-gradient(90deg, transparent, ${platform.brandColor}, transparent)`}
         />
 
         {profileUrl && (
             <a
                 href={profileUrl}
-                target={platform.internal ? undefined : "_blank"}
-                rel={platform.internal ? undefined : "noopener noreferrer"}
+                target={platform.internal ? undefined : '_blank'}
+                rel={platform.internal ? undefined : 'noopener noreferrer'}
                 class="absolute inset-0 z-10 rounded-xl focus:outline-none"
-                aria-label={platform.internal ? "查看本站文章" : `访问我的${platform.name}主页`}
+                aria-label={platform.internal ? '查看本站文章' : `访问我的${platform.name}主页`}
             >
                 <span class="sr-only">访问主页</span>
             </a>
         )}
 
-        <div class="relative flex items-center gap-4">
+        <div class="relative flex items-center gap-3.5">
             <SocialPlatformLogo
                 logo={platform.logo}
                 logoText={platform.logoText}
                 brandColor={platform.brandColor}
                 preserveOriginalColor={
-                    platform.id === "51cto" ||
-                    platform.id === "csdn" || platform.internal
+                    platform.id === '51cto' ||
+                    platform.id === 'csdn' ||
+                    platform.internal
                 }
-                fillContainer={filledLogoPlatforms.has(
-                    platform.id,
-                )}
-                enlargeContent={enlargedLogoPlatforms.has(
-                    platform.id,
-                )}
+                fillContainer={filledLogoPlatforms.has(platform.id)}
+                enlargeContent={enlargedLogoPlatforms.has(platform.id)}
                 alwaysColor
             />
             <div class="min-w-0 flex-1">
-                <h4 class="truncate text-lg font-bold text-white transition-colors group-hover:text-indigo-100">
+                <h4 class="truncate text-base font-semibold text-[#f0f3f6] transition-colors group-hover:text-indigo-200 sm:text-[17px]">
                     {platform.name}
                 </h4>
-                <p class="mt-0.5 truncate text-sm text-gh-muted">
-                    {platform.handlePrefix ?? "@"}{platform.displayHandle}
+                <p class="mt-0.5 truncate text-xs text-gh-muted sm:text-sm">
+                    {platform.handlePrefix ?? '@'}{platform.displayHandle}
                 </p>
             </div>
             {profileUrl && (
                 <svg
-                    class="h-5 w-5 shrink-0 text-gh-muted transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-indigo-300"
+                    class="h-4 w-4 shrink-0 text-gh-muted transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-indigo-300"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
@@ -100,13 +102,13 @@ const unavailableDescription = platform.id==='wechat' ? '扫码关注，点击�
 
         {hasMetrics && stats && featuredMetric ? (
             <>
-                <div class="relative mt-6 flex items-end justify-between gap-5">
+                <div class="relative mt-5 flex items-end justify-between gap-4">
                     <dl class="min-w-0">
                         <dt class="text-xs font-medium text-gh-muted">
                             {metricLabels[featuredMetric]}
                         </dt>
                         <dd
-                            class="mt-1 text-3xl font-extrabold tracking-tight tabular-nums text-white"
+                            class="mt-1 text-2xl font-bold tracking-tight tabular-nums text-[#f0f3f6] sm:text-3xl"
                             title={formatExactCount(stats.stats[featuredMetric])}
                             aria-label={`${metricLabels[featuredMetric]}：${formatExactCount(stats.stats[featuredMetric])}`}
                         >
@@ -115,14 +117,14 @@ const unavailableDescription = platform.id==='wechat' ? '扫码关注，点击�
                     </dl>
 
                     {detailMetrics.length > 0 && (
-                        <dl class="grid shrink-0 grid-cols-2 gap-x-6">
+                        <dl class="grid shrink-0 grid-cols-2 gap-x-5">
                             {detailMetrics.map((metric) => (
                                 <div>
                                     <dt class="text-xs font-medium text-gh-muted">
                                         {metricLabels[metric]}
                                     </dt>
                                     <dd
-                                        class="mt-1 text-lg font-bold tabular-nums text-gh-text"
+                                        class="mt-1 text-base font-semibold tabular-nums text-gh-text sm:text-lg"
                                         title={formatExactCount(stats.stats[metric])}
                                         aria-label={`${metricLabels[metric]}：${formatExactCount(stats.stats[metric])}`}
                                     >
@@ -134,7 +136,7 @@ const unavailableDescription = platform.id==='wechat' ? '扫码关注，点击�
                     )}
                 </div>
 
-                <div class="relative mt-auto flex items-center justify-between gap-4 border-t border-gh-border/70 pt-4">
+                <div class="relative mt-auto flex items-center justify-between gap-4 border-t border-gh-border/70 pt-3.5 mt-5">
                     {footerMetrics.length > 0 ? (
                         <dl class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                             {footerMetrics.map((metric) => (
@@ -155,56 +157,56 @@ const unavailableDescription = platform.id==='wechat' ? '扫码关注，点击�
                         <span />
                     )}
                     {profileUrl && (
-                        <span class="shrink-0 text-xs font-semibold text-indigo-300">
-                            {platform.internal ? "文章" : "主页"} <span class="inline-block transition-transform group-hover:translate-x-1">→</span>
+                        <span class="shrink-0 text-xs font-medium text-gh-muted transition-colors group-hover:text-indigo-300">
+                            {platform.internal ? '查看文章' : '访问主页'} <span aria-hidden="true">→</span>
                         </span>
                     )}
                 </div>
             </>
-        ) : platform.id === "wechat" ? (
-            <div class="relative mt-4 flex flex-1 items-center pr-[7.25rem]">
+        ) : platform.id === 'wechat' ? (
+            <div class="relative mt-4 flex flex-1 items-center justify-between gap-4">
                 <div class="flex min-w-0 items-start gap-3">
                     <span
                         class="mt-2 h-2 w-2 shrink-0 rounded-full"
-                        style={`background-color: ${platform.brandColor}; box-shadow: 0 0 12px ${platform.brandColor};`}
+                        style={`background-color: ${platform.brandColor};`}
                     />
                     <div>
-                        <p class="text-base font-semibold text-gh-text">
+                        <p class="text-sm font-semibold text-gh-text sm:text-base">
                             {unavailableLabel}
                         </p>
-                        <p class="mt-1.5 text-xs leading-5 text-gh-muted">
+                        <p class="mt-1 text-xs leading-5 text-gh-muted">
                             {unavailableDescription}
                         </p>
                     </div>
                 </div>
                 <div
-                    class="absolute right-0 top-1/2 -translate-y-1/2 rounded-xl bg-white p-1 shadow-lg shadow-black/20"
+                    class="shrink-0 rounded-xl bg-white p-1.5 shadow-sm"
                     aria-hidden="true"
                 >
                     <img
                         src="/images/wechat-qr.webp"
                         alt=""
-                        width="100"
-                        height="100"
+                        width="92"
+                        height="92"
                         loading="lazy"
                         decoding="async"
-                        class="h-[100px] w-[100px] rounded-lg object-contain"
+                        class="h-[92px] w-[92px] rounded-lg object-contain"
                     />
                 </div>
             </div>
         ) : (
-            <div class="relative mt-6 flex flex-1 items-center">
+            <div class="relative mt-5 flex flex-1 items-center">
                 <div class="flex items-start gap-3">
                     <span
                         class="mt-2 h-2 w-2 shrink-0 rounded-full"
-                        style={`background-color: ${platform.brandColor}; box-shadow: 0 0 12px ${platform.brandColor};`}
+                        style={`background-color: ${platform.brandColor};`}
                     />
                     <div>
-                        <p class="text-base font-semibold text-gh-text">
+                        <p class="text-sm font-semibold text-gh-text sm:text-base">
                             {unavailableLabel}
                         </p>
                         {unavailableDescription && (
-                            <p class="mt-1.5 text-xs leading-5 text-gh-muted">
+                            <p class="mt-1 text-xs leading-5 text-gh-muted">
                                 {unavailableDescription}
                             </p>
                         )}
@@ -215,10 +217,10 @@ const unavailableDescription = platform.id==='wechat' ? '扫码关注，点击�
 
         {(!hasMetrics || !featuredMetric) &&
             profileUrl &&
-            platform.id !== "wechat" && (
-            <div class="relative mt-auto border-t border-gh-border/70 pt-4 text-right">
-                <span class="text-xs font-semibold text-indigo-300">
-                    {platform.internal ? "文章" : "主页"} <span class="inline-block transition-transform group-hover:translate-x-1">→</span>
+            platform.id !== 'wechat' && (
+            <div class="relative mt-auto border-t border-gh-border/70 pt-3.5 text-right">
+                <span class="text-xs font-medium text-gh-muted transition-colors group-hover:text-indigo-300">
+                    {platform.internal ? '查看文章' : '访问主页'} <span aria-hidden="true">→</span>
                 </span>
             </div>
         )}
