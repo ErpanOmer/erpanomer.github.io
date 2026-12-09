@@ -27,7 +27,7 @@ const BLOCKED_SCANNER_KEYWORDS = [
 
 const HTML_CSP = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://giscus.app",
+    "script-src 'self' 'unsafe-inline' https://giscus.app https://static.cloudflareinsights.com",
     "style-src 'self' 'unsafe-inline' https://giscus.app",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
