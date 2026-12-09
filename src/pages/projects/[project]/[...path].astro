@@ -10,18 +10,19 @@ const subPath = "/" + (path || "");
 const target = getProxyTarget(project || "");
 
 if (target) {
-    const { env } = Astro.locals.runtime || {};
-    const result = await proxyRequest(Astro.request, target, subPath, env);
-    
+    const ctx = Astro.locals.runtime?.ctx;
+    const result = await proxyRequest(Astro.request, target, subPath, { ctx });
+
     if (result.response) {
         return result.response;
     }
-    
-    return new Response(result.error, { 
+
+    return new Response(result.error, {
         status: result.statusCode || 502,
         headers: {
-            'Content-Type': 'text/plain; charset=utf-8'
-        }
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store",
+        },
     });
 }
 

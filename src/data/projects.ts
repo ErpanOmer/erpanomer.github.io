@@ -14,8 +14,8 @@ export interface Project {
 export const projects: Project[] = [
     {
         title: "🧑‍💻 基于 Astro 的个人官网",
-        description: "使用 Gemeni 3 Pro 构建的个人官网，基于 Astro 框架，部署在 Cloudflare Workers 上，使用 Cloudinary 存储图片。 官网采用响应式设计，在不同设备上都能有良好的显示效果。",
-        tags: ["Gemeni 3 Pro", "Astro", "Cloudflare Workers", "Cloudinary", "Markdown", "TailwindCSS", "TypeScript"],
+        description: "使用 Gemini 3 Pro 构建的个人官网，基于 Astro 框架，部署在 Cloudflare Workers 上，使用 Cloudinary 存储图片。 官网采用响应式设计，在不同设备上都能有良好的显示效果。",
+        tags: ["Gemini 3 Pro", "Astro", "Cloudflare Workers", "Cloudinary", "Markdown", "TailwindCSS", "TypeScript"],
         image: "https://res.cloudinary.com/dkh81cvyt/image/upload/c_limit,w_500/f_auto/q_auto/8b116889-af12-4694-afa0-08a9a5919a62_fezfxk",
         link: "https://github.com/ErpanOmer/erpanomer.github.io",
         type: "Personal Website",
@@ -23,8 +23,8 @@ export const projects: Project[] = [
     },
     {
         title: "Leetcode 算法笔记",
-        description: "Leetcode 算法题练习，包括 Top 100, Top 100, Sort ... 等类目, 每个类目都有详细的解题思路和代码实现, 帮助开发者提升算法能力和面试准备。",
-        tags: ["Vitepress", "Leetcode", "Top 100", "Top 100", "Sort"],
+        description: "Leetcode 算法题练习，包括 Hot 100, Top Interview 150, Sort ... 等类目, 每个类目都有详细的解题思路和代码实现, 帮助开发者提升算法能力和面试准备。",
+        tags: ["Vitepress", "Leetcode", "Hot 100", "Sort"],
         image: "https://res.cloudinary.com/dkh81cvyt/image/upload/c_limit,w_500/f_auto/q_auto/1_0HMd3UBqpu478hk_HbhEaA_zpijaz",
         link: "/projects/leetcode/",
         type: "algorithm",

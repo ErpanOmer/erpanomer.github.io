@@ -60,7 +60,6 @@ export async function GET(context: any) {
 
                 xml += `<url>`;
                 xml += `<loc>${escapeXml(`${SITE_URL}${project.link}`)}</loc>`;
-                xml += `<lastmod>${new Date().toISOString()}</lastmod>`;
                 xml += `</url>`;
             }
         }

@@ -1,73 +1,146 @@
 import type { APIRoute } from 'astro';
-import { getPost, incrementView, toggleLike } from '@/lib/db';
+import { getEntry } from 'astro:content';
+import { getPost, incrementView, syncPost, toggleLike } from '@/lib/db';
+import { getClientIdentityHash, isSameOriginRequest } from '@/lib/site-stats';
+
+const NO_STORE_HEADERS = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+};
+
+function isValidSlug(slug: string | undefined): slug is string {
+    return Boolean(slug && slug.length <= 200 && !slug.includes('/') && slug !== '__site__');
+}
 
 export const GET: APIRoute = async ({ params, request, locals }) => {
     const { slug } = params;
-    if (!slug) return new Response('Missing slug', { status: 400 });
+    if (!isValidSlug(slug)) {
+        return new Response(JSON.stringify({ error: 'Invalid slug' }), {
+            status: 400,
+            headers: NO_STORE_HEADERS,
+        });
+    }
 
-    const db = locals.runtime.env.BLOG_DB;
-    // Use visitorId from middleware, fallback to 'anonymous' if completely missing (rare)
-    const visitorId = locals.visitorId || 'anonymous';
+    const db = locals.runtime?.env?.BLOG_DB;
+    if (!db) {
+        return new Response(JSON.stringify({ views: 0, likes: 0, userHasLiked: false }), {
+            status: 200,
+            headers: NO_STORE_HEADERS,
+        });
+    }
 
     try {
-        const post = await getPost(db, slug, visitorId);
-        // If post is not found in DB yet (sync pending), return 0s
-        // Or we could trigger a sync here? For now, just safe defaults.
-        const stats = {
-            views: post?.views || 0,
-            likes: post?.likes || 0,
-            userHasLiked: post?.userHasLiked || false
-        };
+        const ipHash = await getClientIdentityHash(request, 'post-stats');
+        const post = await getPost(db, slug, ipHash);
 
-        return new Response(JSON.stringify(stats), {
-            headers: { 'Content-Type': 'application/json' }
-        });
+        return new Response(
+            JSON.stringify({
+                views: post?.views || 0,
+                likes: post?.likes || 0,
+                userHasLiked: post?.userHasLiked || false,
+            }),
+            { status: 200, headers: NO_STORE_HEADERS },
+        );
     } catch (error) {
         console.error('Error fetching stats:', error);
-        return new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500 });
+        return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
+            status: 500,
+            headers: NO_STORE_HEADERS,
+        });
     }
-}
+};
 
 export const POST: APIRoute = async ({ params, request, locals }) => {
     const { slug } = params;
-    if (!slug) return new Response('Missing slug', { status: 400 });
+    if (!isValidSlug(slug)) {
+        return new Response(JSON.stringify({ error: 'Invalid slug' }), {
+            status: 400,
+            headers: NO_STORE_HEADERS,
+        });
+    }
 
-    // Anti-abuse: Check Origin
-    const origin = request.headers.get('Origin');
-    const allowedOrigin = new URL(request.url).origin;
-    // Locally origin might be diff, or null. In prod strictly check. 
-    // For simplicity we allow same-origin requests primarily.
-    // if (origin && origin !== allowedOrigin) return new Response('Forbidden', { status: 403 });
+    if (!isSameOriginRequest(request)) {
+        return new Response(JSON.stringify({ error: 'Forbidden' }), {
+            status: 403,
+            headers: NO_STORE_HEADERS,
+        });
+    }
 
-    const db = locals.runtime.env.BLOG_DB;
-    const visitorId = locals.visitorId || 'anonymous';
+    const db = locals.runtime?.env?.BLOG_DB;
+    if (!db) {
+        return new Response(JSON.stringify({ error: 'Database unavailable' }), {
+            status: 503,
+            headers: NO_STORE_HEADERS,
+        });
+    }
 
     try {
-        const body = await request.json();
-        const { type } = body as { type: 'view' | 'like' };
-
-        if (type === 'view') {
-            await incrementView(db, slug, visitorId);
-        } else if (type === 'like') {
-            await toggleLike(db, slug, visitorId);
-        } else {
-            return new Response('Invalid type', { status: 400 });
+        let body: { type?: string };
+        try {
+            body = (await request.json()) as { type?: string };
+        } catch {
+            return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
+                status: 400,
+                headers: NO_STORE_HEADERS,
+            });
         }
 
-        // Return updated stats
-        const post = await getPost(db, slug, visitorId);
-        const stats = {
-            views: post?.views || 0,
-            likes: post?.likes || 0,
-            userHasLiked: post?.userHasLiked || false
-        };
+        const { type } = body;
+        if (type !== 'view' && type !== 'like') {
+            return new Response(JSON.stringify({ error: 'Invalid type' }), {
+                status: 400,
+                headers: NO_STORE_HEADERS,
+            });
+        }
 
-        return new Response(JSON.stringify(stats), {
-            headers: { 'Content-Type': 'application/json' }
-        });
+        const ipHash = await getClientIdentityHash(request, 'post-stats');
+        let result =
+            type === 'view'
+                ? await incrementView(db, slug, ipHash)
+                : await toggleLike(db, slug, ipHash);
 
+        // If not yet in D1, verify whether it is a valid published static Markdown post and sync once.
+        if (!result.found) {
+            const staticEntry = await getEntry('blog', slug);
+            if (!staticEntry || staticEntry.data.draft) {
+                return new Response(JSON.stringify({ error: 'Post not found' }), {
+                    status: 404,
+                    headers: NO_STORE_HEADERS,
+                });
+            }
+
+            await syncPost(db, {
+                slug,
+                title: staticEntry.data.title,
+                description: staticEntry.data.description,
+                pubDate: staticEntry.data.pubDate,
+                lastModified: staticEntry.data.lastModified,
+                author: staticEntry.data.author,
+                cover: staticEntry.data.cover,
+                tags: staticEntry.data.tags,
+                draft: staticEntry.data.draft ?? false,
+            });
+
+            result =
+                type === 'view'
+                    ? await incrementView(db, slug, ipHash)
+                    : await toggleLike(db, slug, ipHash);
+        }
+
+        return new Response(
+            JSON.stringify({
+                views: result.views,
+                likes: result.likes,
+                userHasLiked: result.userHasLiked,
+            }),
+            { status: 200, headers: NO_STORE_HEADERS },
+        );
     } catch (error) {
         console.error('Error updating stats:', error);
-        return new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500 });
+        return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
+            status: 500,
+            headers: NO_STORE_HEADERS,
+        });
     }
-}
+};

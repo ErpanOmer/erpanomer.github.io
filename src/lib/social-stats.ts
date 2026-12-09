@@ -4,6 +4,7 @@ import {
     SOCIAL_STATS_PLATFORM_IDS,
     type SocialPlatformId,
 } from "@/data/social-platforms";
+import { readEdgeCache, type CatalogCacheContext } from "./catalog-cache";
 
 export type { SocialPlatformId } from "@/data/social-platforms";
 
@@ -56,10 +57,13 @@ export interface SocialStatsFetcher {
 export interface FetchSocialStatsOptions {
     transport?: "public" | "service";
     serviceBinding?: SocialStatsFetcher | null;
+    cache?: CatalogCacheContext;
 }
 
 const SOCIAL_STATS_URL = "https://get-fans.nurverse.com/";
 const REQUEST_TIMEOUT_MS = 3_000;
+const SOCIAL_STATS_CACHE_NS = "social-stats-v1";
+const SOCIAL_STATS_CACHE_TTL = 600; // 10 minutes
 
 const emptyMetrics = (): SocialMetricValues => ({
     article_count: 0,
@@ -262,28 +266,39 @@ export async function fetchSocialStats(
         return unavailableResult();
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const load = async (): Promise<SocialStatsResult> => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    try {
-        const request = new Request(SOCIAL_STATS_URL, {
-            headers: { Accept: "application/json" },
-            signal: controller.signal,
-        });
-        const response =
-            transport === "service"
-                ? await options.serviceBinding!.fetch(request)
-                : await fetch(request);
+        try {
+            const request = new Request(SOCIAL_STATS_URL, {
+                headers: { Accept: "application/json" },
+                signal: controller.signal,
+            });
+            const response =
+                transport === "service"
+                    ? await options.serviceBinding!.fetch(request)
+                    : await fetch(request);
 
-        if (!response.ok) return unavailableResult();
+            if (!response.ok) return unavailableResult();
 
-        const payload: unknown = await response.json();
-        return buildSocialStatsResult(payload);
-    } catch {
-        return unavailableResult();
-    } finally {
-        clearTimeout(timeout);
-    }
+            const payload: unknown = await response.json();
+            return buildSocialStatsResult(payload);
+        } catch {
+            return unavailableResult();
+        } finally {
+            clearTimeout(timeout);
+        }
+    };
+
+    return readEdgeCache(
+        options.cache,
+        SOCIAL_STATS_CACHE_NS,
+        ["social-stats", transport],
+        SOCIAL_STATS_CACHE_TTL,
+        load,
+        (result) => result.status !== "unavailable",
+    );
 }
 
 export function formatCompactCount(value: number): string {

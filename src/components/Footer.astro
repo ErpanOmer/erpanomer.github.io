@@ -38,6 +38,7 @@ const { viewCount } = Astro.props;
                     </svg>
                     <span
                         >Total Views: <span
+                            id="site-views-count"
                             class="text-white font-medium font-mono"
                             >{viewCount == null ? '—' : viewCount.toLocaleString()}</span
                         ></span
@@ -63,3 +64,52 @@ const { viewCount } = Astro.props;
         </div>
     </div>
 </footer>
+
+<script>
+    const VISIT_KEY = 'erpanomer:site_visit_ts';
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+    async function syncSiteViews() {
+        const el = document.getElementById('site-views-count');
+        if (!el) return;
+
+        let lastVisited = 0;
+        try {
+            lastVisited = Number(localStorage.getItem(VISIT_KEY) || '0');
+        } catch {
+            // Storage may be disabled in private browsing.
+        }
+
+        const shouldRecord = !Number.isFinite(lastVisited) || Date.now() - lastVisited > ONE_DAY_MS;
+        const needsHydration = el.textContent?.trim() === '—';
+
+        if (!shouldRecord && !needsHydration) return;
+
+        try {
+            const res = await fetch('/api/stats/site', {
+                method: shouldRecord ? 'POST' : 'GET',
+                headers: { Accept: 'application/json' },
+            });
+            if (!res.ok) return;
+            const data = (await res.json()) as { views?: number | null };
+            if (typeof data.views === 'number' && Number.isFinite(data.views)) {
+                el.textContent = data.views.toLocaleString('zh-CN');
+            }
+            if (shouldRecord) {
+                try {
+                    localStorage.setItem(VISIT_KEY, String(Date.now()));
+                } catch {
+                    // Ignore storage quota / privacy errors.
+                }
+            }
+        } catch {
+            // Ignore transient network errors for background view sync.
+        }
+    }
+
+    if ('requestIdleCallback' in window) {
+        window.requestIdleCallback(() => void syncSiteViews(), { timeout: 2000 });
+    } else {
+        setTimeout(() => void syncSiteViews(), 500);
+    }
+</script>

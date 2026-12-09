@@ -1,13 +1,9 @@
 ---
-import { Font } from "astro:assets";
 import Header from "@/components/Header.astro";
 import Footer from "@/components/Footer.astro";
 import BackToTop from "@/components/BackToTop.astro";
 import { SOCIAL_PROFILE_URLS } from "@/data/social-platforms";
-import me from "@/images/me.jpg";
 import "@/app.css";
-
-const { env } = Astro.locals.runtime || {};
 
 interface Props {
   title?: string;
@@ -16,37 +12,78 @@ interface Props {
   type?: "website" | "article";
   publishedTime?: Date;
   tags?: string[];
+  viewCount?: number | null;
 }
+
+const DEFAULT_OG_IMAGE =
+  "https://res.cloudinary.com/dkh81cvyt/image/upload/c_fill,w_500,h_500/f_auto/q_auto/me_kknemi";
 
 const {
   title = "ErpanOmer | Web Frontend Engineer",
   description = "资深 Web 前端工程师，专注于 Shopify 独立站开发与 Cloudflare 边缘计算。",
-  image = new URL(me.src, Astro.url.origin).toString(),
+  image,
   type = "website",
   publishedTime,
   tags = [],
+  viewCount = Astro.locals.viewCount ?? null,
 } = Astro.props;
 
 const siteTitle = "ErpanOmer";
 const fullTitle = title.includes(siteTitle) ? title : `${title} | ${siteTitle}`;
-const url = new URL(Astro.url);
+const siteOrigin = Astro.site?.origin ?? Astro.url.origin;
+const canonicalUrl = new URL(Astro.url.pathname, siteOrigin).toString();
 const lang = "zh-CN";
 
-// Visitor count is now handled in middleware to avoid "headers already sent" issues with cookies
-const viewCount = Astro.locals.viewCount ?? null;
+let ogImage = DEFAULT_OG_IMAGE;
+let hasCustomImage = false;
+if (image) {
+  try {
+    const resolved = new URL(image, siteOrigin);
+    if (resolved.protocol === "https:" || resolved.protocol === "http:") {
+      ogImage = resolved.toString();
+      hasCustomImage = true;
+    }
+  } catch {
+    // Fall back to default avatar OG image
+  }
+}
+
+const twitterCard = type === "article" && hasCustomImage ? "summary_large_image" : "summary";
+
+const websiteJsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      name: siteTitle,
+      url: new URL("/", siteOrigin).toString(),
+      description: description,
+      inLanguage: lang,
+      publisher: {
+        "@type": "Person",
+        name: "ErpanOmer",
+      },
+    },
+    {
+      "@type": "Person",
+      name: "ErpanOmer",
+      url: new URL("/", siteOrigin).toString(),
+      image: DEFAULT_OG_IMAGE,
+      sameAs: ["https://github.com/ErpanOmer", ...SOCIAL_PROFILE_URLS],
+      jobTitle: "Web Frontend Engineer",
+      description: description,
+    },
+  ],
+}).replace(/</g, "\\u003c");
 ---
 
 <html lang={lang} class="dark scroll-smooth">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- <link rel="preconnect" href="https://fonts.googleapis.com" /> -->
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
     <link rel="dns-prefetch" href="https://res.cloudinary.com" />
-    <!-- <link 
-  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&subset=latin&display=optional" 
-  rel="stylesheet"> -->
 
     <!-- Primary Meta Tags -->
     <title>{fullTitle}</title>
@@ -62,28 +99,21 @@ const viewCount = Astro.locals.viewCount ?? null;
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#0d1117" />
 
-    <meta
-      property="og:image"
-      content={`https://res.cloudinary.com/dkh81cvyt/image/upload/c_fill,w_500,h_500/f_auto/q_auto/me_kknemi`}
-    />
-    <meta name="twitter:card" content="summary" />
-    <meta
-      name="twitter:image"
-      content={`https://res.cloudinary.com/dkh81cvyt/image/upload/c_fill,w_500,h_500/f_auto/q_auto/me_kknemi`}
-    />
-    <meta name="twitter:title" content={fullTitle} />
-
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content={type} />
-    <meta property="og:url" content={url} />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
     <meta property="og:site_name" content={siteTitle} />
     <meta property="og:locale" content={lang} />
 
     <!-- Twitter -->
-    <meta property="twitter:url" content={url} />
+    <meta name="twitter:card" content={twitterCard} />
+    <meta property="twitter:url" content={canonicalUrl} />
+    <meta name="twitter:title" content={fullTitle} />
     <meta property="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
 
     <!-- Article specific -->
     {
@@ -118,11 +148,11 @@ const viewCount = Astro.locals.viewCount ?? null;
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <!-- <link rel="icon" type="image/x-icon" href="/favicon.ico" /> -->
     <link rel="manifest" href="/site.webmanifest" />
 
-    <!-- Canonical URL -->
-    <link rel="canonical" href={url} />
+    <!-- Canonical URL (stripped of query parameters) -->
+    <link rel="canonical" href={canonicalUrl} />
+    <script type="application/ld+json" is:inline set:html={websiteJsonLd} />
     <slot name="head" />
   </head>
   <body class="min-h-screen flex flex-col bg-gh-bg text-gh-text">
@@ -132,37 +162,5 @@ const viewCount = Astro.locals.viewCount ?? null;
     </main>
     <Footer viewCount={viewCount} />
     <BackToTop />
-  </body><script
-    type="application/ld+json"
-    is:inline
-    set:html={JSON.stringify({
-      "@context": "https://schema.org",
-      "@graph": [
-        {
-          "@type": "WebSite",
-          name: siteTitle,
-          url: new URL(Astro.url.origin).toString(),
-          description: description,
-          inLanguage: lang,
-          publisher: {
-            "@type": "Person",
-            name: "ErpanOmer",
-          },
-        },
-        {
-          "@type": "Person",
-          name: "ErpanOmer",
-          url: new URL(Astro.url.origin).toString(),
-          image:
-            "https://res.cloudinary.com/dkh81cvyt/image/upload/c_fill,w_500,h_500/f_auto/q_auto/me_kknemi",
-          sameAs: [
-            "https://github.com/ErpanOmer",
-            ...SOCIAL_PROFILE_URLS,
-          ],
-          jobTitle: "Web Frontend Engineer",
-          description: description,
-        },
-      ],
-    })}
-  />
+  </body>
 </html>

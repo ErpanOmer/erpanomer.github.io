@@ -192,73 +192,15 @@ export function normalizeStaticPost(entry: {
     };
 }
 
-/**
- * Merge static Markdown posts with D1 posts.
- * - If same slug exists in both, merge: D1 metadata wins, static content wins.
- * - D1-only posts are included (source='db').
- * - Static-only posts are included (source='static').
- * - Deleted posts (deleted_at not null) are excluded.
- * - Sorted by pubDate descending.
- */
-export function mergeStaticAndDbPosts(
-    staticPosts: NormalizedPost[],
-    dbPosts: NormalizedPost[],
-): NormalizedPost[] {
-    const dbMap = new Map<string, NormalizedPost>();
-    for (const p of dbPosts) {
-        // Skip deleted posts
-        if (p.deletedAt) continue;
-        dbMap.set(p.slug, p);
-    }
-
-    const merged = new Map<string, NormalizedPost>();
-
-    // Process static posts first
-    for (const sp of staticPosts) {
-        const dp = dbMap.get(sp.slug);
-        if (dp) {
-            // Merge: D1 metadata wins, but keep static source info
-            merged.set(sp.slug, {
-                ...sp,
-                // D1 metadata overrides
-                title: dp.title || sp.title,
-                description: dp.description || sp.description,
-                pubDate: dp.pubDate || sp.pubDate,
-                lastModified: dp.lastModified || sp.lastModified,
-                author: dp.author || sp.author,
-                cover: dp.cover || sp.cover,
-                tags: dp.tags.length > 0 ? dp.tags : sp.tags,
-                draft: dp.draft,
-                views: dp.views,
-                likes: dp.likes,
-                source: 'merged',
-            });
-            dbMap.delete(sp.slug);
-        } else {
-            merged.set(sp.slug, sp);
-        }
-    }
-
-    // Add D1-only posts
-    for (const [slug, dp] of dbMap) {
-        // Only include published, non-deleted D1-only posts
-        if (!dp.draft && !dp.deletedAt) {
-            merged.set(slug, dp);
-        }
-    }
-
-    // Sort by pubDate descending
-    const result = Array.from(merged.values());
-    result.sort((a, b) => {
-        const da = new Date(a.pubDate).getTime();
-        const db = new Date(b.pubDate).getTime();
-        return db - da;
-    });
-
-    return result;
-}
-
 // ---------- DB Query Functions ----------
+
+const ADMIN_POST_LIST_COLUMNS = [
+    'slug', 'id', 'title', 'description',
+    'pub_date', 'last_modified', 'author', 'cover',
+    'tags', 'draft', 'views', 'likes',
+    'source_article_id', 'canonical_url',
+    'created_at', 'updated_at', 'published_at', 'deleted_at',
+].join(', ');
 
 export async function getDbPostBySlug(
     db: D1Database,
@@ -272,18 +214,6 @@ export async function getDbPostBySlug(
         sql += ' AND draft = 0';
     }
     return db.prepare(sql).bind(slug).first<DBPostRow>();
-}
-
-export async function getDbPublishedPosts(
-    db: D1Database,
-    options?: { limit?: number; offset?: number },
-): Promise<DBPostRow[]> {
-    const limit = options?.limit ?? 100;
-    const offset = options?.offset ?? 0;
-    const { results } = await db.prepare(
-        'SELECT * FROM posts WHERE draft = 0 AND deleted_at IS NULL ORDER BY pub_date DESC LIMIT ? OFFSET ?'
-    ).bind(limit, offset).all<DBPostRow>();
-    return results;
 }
 
 interface AdminPostsOptions {
@@ -332,7 +262,7 @@ export async function getAdminPosts(
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     binds.push(limit + 1, cursor);
 
-    const sql = `SELECT * FROM posts ${where} ORDER BY COALESCE(pub_date, created_at) DESC LIMIT ? OFFSET ?`;
+    const sql = `SELECT ${ADMIN_POST_LIST_COLUMNS} FROM posts ${where} ORDER BY COALESCE(pub_date, created_at) DESC LIMIT ? OFFSET ?`;
     const { results } = await db.prepare(sql).bind(...binds).all<DBPostRow>();
 
     const hasMore = results.length > limit;
@@ -511,6 +441,14 @@ export async function updateAdminPost(
 }
 
 export async function softDeleteAdminPost(db: D1Database, slug: string): Promise<void> {
+    const existing = await db
+        .prepare('SELECT slug FROM posts WHERE slug = ? AND deleted_at IS NULL')
+        .bind(slug)
+        .first<{ slug: string }>();
+    if (!existing) {
+        throw new Error('Post not found');
+    }
+
     const now = Date.now();
     await db.prepare(
         'UPDATE posts SET deleted_at = ?, updated_at = ? WHERE slug = ?'
@@ -519,7 +457,7 @@ export async function softDeleteAdminPost(db: D1Database, slug: string): Promise
 
 export async function publishAdminPost(db: D1Database, slug: string): Promise<NormalizedPost> {
     const now = Date.now();
-    const existing = await db.prepare('SELECT * FROM posts WHERE slug = ?').bind(slug).first<DBPostRow>();
+    const existing = await db.prepare('SELECT * FROM posts WHERE slug = ? AND deleted_at IS NULL').bind(slug).first<DBPostRow>();
     if (!existing) {
         throw new Error('Post not found');
     }
@@ -537,6 +475,11 @@ export async function publishAdminPost(db: D1Database, slug: string): Promise<No
 }
 
 export async function unpublishAdminPost(db: D1Database, slug: string): Promise<NormalizedPost> {
+    const existing = await db.prepare('SELECT slug FROM posts WHERE slug = ? AND deleted_at IS NULL').bind(slug).first<{ slug: string }>();
+    if (!existing) {
+        throw new Error('Post not found');
+    }
+
     const now = Date.now();
     await db.prepare(`
         UPDATE posts SET draft = 1, last_modified = ?, updated_at = ?
@@ -544,5 +487,8 @@ export async function unpublishAdminPost(db: D1Database, slug: string): Promise<
     `).bind(now, now, slug).run();
 
     const row = await db.prepare('SELECT * FROM posts WHERE slug = ?').bind(slug).first<DBPostRow>();
-    return normalizeDbPost(row!);
+    if (!row) {
+        throw new Error('Post not found');
+    }
+    return normalizeDbPost(row);
 }

@@ -26,11 +26,12 @@ const WECHAT_LOGO_URL = WECHAT_CONFIG.logo?.src ?? "";
 
         <div class="rounded-xl bg-white p-2">
             <img
-                src="/images/wechat-qr.svg"
+                src="/images/wechat-qr.webp"
                 alt="前端技术官微信公众号二维码"
                 width="176"
                 height="176"
                 loading="lazy"
+                decoding="async"
                 class="aspect-square w-full rounded-lg object-contain"
             />
         </div>
@@ -93,11 +94,12 @@ const WECHAT_LOGO_URL = WECHAT_CONFIG.logo?.src ?? "";
 
         <div class="rounded-xl bg-white p-2">
             <img
-                src="/images/wechat-qr.svg"
+                src="/images/wechat-qr.webp"
                 alt="前端技术官微信公众号二维码"
                 width="176"
                 height="176"
                 loading="lazy"
+                decoding="async"
                 class="mx-auto h-44 w-44 rounded-lg object-contain"
             />
         </div>
@@ -152,12 +154,25 @@ const WECHAT_LOGO_URL = WECHAT_CONFIG.logo?.src ?? "";
 
 <style>
     .wechat-qr-card {
-        animation: wechat-breathe 3.2s ease-in-out infinite;
-        will-change: transform, box-shadow;
+        position: relative;
+        box-shadow: 0 18px 45px rgba(0, 0, 0, 0.34);
+        animation: wechat-breathe 3.6s ease-in-out infinite;
     }
 
     .wechat-mobile-toggle {
-        animation: wechat-mobile-pulse 3.2s ease-in-out infinite;
+        position: relative;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+    }
+
+    .wechat-mobile-toggle::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: inherit;
+        border: 1.5px solid rgba(7, 193, 96, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        animation: wechat-mobile-ring 3.2s ease-out infinite;
     }
 
     #floating-tools[data-wechat-open="true"] .wechat-mobile-panel {
@@ -182,36 +197,28 @@ const WECHAT_LOGO_URL = WECHAT_CONFIG.logo?.src ?? "";
     @keyframes wechat-breathe {
         0%,
         100% {
-            transform: translateY(0);
-            box-shadow:
-                0 18px 45px rgba(0, 0, 0, 0.34),
-                0 0 0 0 rgba(7, 193, 96, 0.12);
+            transform: translate3d(0, 0, 0);
         }
         50% {
-            transform: translateY(-5px);
-            box-shadow:
-                0 18px 48px rgba(0, 0, 0, 0.38),
-                0 0 0 7px rgba(7, 193, 96, 0);
+            transform: translate3d(0, -4px, 0);
         }
     }
 
-    @keyframes wechat-mobile-pulse {
-        0%,
-        100% {
-            box-shadow:
-                0 8px 22px rgba(0, 0, 0, 0.3),
-                0 0 0 0 rgba(7, 193, 96, 0.14);
+    @keyframes wechat-mobile-ring {
+        0% {
+            transform: scale(1);
+            opacity: 0.45;
         }
-        50% {
-            box-shadow:
-                0 8px 25px rgba(0, 0, 0, 0.34),
-                0 0 0 6px rgba(7, 193, 96, 0);
+        70%,
+        100% {
+            transform: scale(1.22);
+            opacity: 0;
         }
     }
 
     @media (prefers-reduced-motion: reduce) {
         .wechat-qr-card,
-        .wechat-mobile-toggle {
+        .wechat-mobile-toggle::after {
             animation: none;
         }
 

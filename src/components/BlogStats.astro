@@ -2,13 +2,19 @@
 interface Props {
     slug: string;
     vertical?: boolean;
+    initialViews?: number | null;
+    initialLikes?: number | null;
 }
 
-const { slug, vertical = false } = Astro.props;
+const { slug, vertical = false, initialViews = null, initialLikes = null } = Astro.props;
+const hasInitialViews = typeof initialViews === "number" && Number.isFinite(initialViews);
+const hasInitialLikes = typeof initialLikes === "number" && Number.isFinite(initialLikes);
 ---
 
 <blog-stats
     data-slug={slug}
+    data-initial-views={hasInitialViews ? String(initialViews) : undefined}
+    data-initial-likes={hasInitialLikes ? String(initialLikes) : undefined}
     class:list={[
         "flex items-center not-prose",
         vertical
@@ -24,6 +30,7 @@ const { slug, vertical = false } = Astro.props;
         ]}
     >
         <button
+            type="button"
             class="like-button group relative flex items-center justify-center rounded-full bg-white/5 border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 transition-all duration-300 active:scale-95 touch-manipulation"
             class:list={[vertical ? "w-12 h-12" : "w-10 h-10"]}
             title="Like this post"
@@ -51,8 +58,11 @@ const { slug, vertical = false } = Astro.props;
             </svg>
         </button>
         <span
-            class="likes-count text-sm font-medium text-gray-400 animate-pulse rounded min-w-[20px] h-5 inline-flex items-center justify-center"
-        ></span>
+            class:list={[
+                "likes-count text-sm font-medium text-gray-400 rounded min-w-[20px] h-5 inline-flex items-center justify-center tabular-nums",
+                !hasInitialLikes && "animate-pulse",
+            ]}
+        >{hasInitialLikes ? initialLikes.toLocaleString("zh-CN") : ""}</span>
     </div>
 
     <!-- Views -->
@@ -82,20 +92,23 @@ const { slug, vertical = false } = Astro.props;
             >
         </div>
         <span
-            class="views-count text-sm font-medium text-gray-400 animate-pulse rounded min-w-[24px] h-5 inline-flex items-center justify-center"
-        ></span>
+            class:list={[
+                "views-count text-sm font-medium text-gray-400 rounded min-w-[24px] h-5 inline-flex items-center justify-center tabular-nums",
+                !hasInitialViews && "animate-pulse",
+            ]}
+        >{hasInitialViews ? initialViews.toLocaleString("zh-CN") : ""}</span>
     </div>
 
     <!-- Share -->
     <button
+        type="button"
         class="share-button group relative flex items-center justify-center rounded-full bg-white/5 border border-white/5 hover:border-indigo-500/30 hover:bg-indigo-500/10 transition-all duration-300 active:scale-95 touch-manipulation"
         class:list={[vertical ? "w-12 h-12" : "w-10 h-10"]}
         title="Share this post"
         aria-label="Share this post"
     >
         <div
-            class="absolute -top-8 left-1/2 -translate-x-1/2 bg-black/80 text-white text-[10px] py-1 px-2 rounded opacity-0 pointer-events-none transition-opacity duration-300"
-            id="share-tooltip"
+            class="share-tooltip absolute -top-8 left-1/2 -translate-x-1/2 bg-black/80 text-white text-[10px] py-1 px-2 rounded opacity-0 pointer-events-none transition-opacity duration-300"
         >
             Copied!
         </div>
@@ -152,153 +165,193 @@ const { slug, vertical = false } = Astro.props;
 </style>
 
 <script>
-    import debounce from "lodash-es/debounce";
-    // Track viewed slugs globally to prevent duplicates per session
+    import debounce from "@/utils/debounce";
+
+    interface StatsData {
+        views: number;
+        likes: number;
+        userHasLiked: boolean;
+    }
+
+    // Shared per-slug state across desktop & mobile <blog-stats> instances
     const countedViews = new Set<string>();
+    const inflightFetches = new Map<string, Promise<StatsData | null>>();
+    const latestState = new Map<string, StatsData>();
+    const instances = new Set<BlogStats>();
+
+    function broadcastStats(slug: string, data: StatsData) {
+        latestState.set(slug, data);
+        instances.forEach((el) => {
+            if (el.dataset.slug === slug) {
+                el.applyUI(data);
+            }
+        });
+    }
+
+    function fetchStatsOnce(slug: string): Promise<StatsData | null> {
+        const cached = latestState.get(slug);
+        if (cached) return Promise.resolve(cached);
+
+        let req = inflightFetches.get(slug);
+        if (!req) {
+            req = fetch(`/api/stats/${encodeURIComponent(slug)}`)
+                .then(async (res) => {
+                    if (!res.ok) return null;
+                    const data = (await res.json()) as StatsData;
+                    broadcastStats(slug, data);
+                    return data;
+                })
+                .catch((err) => {
+                    console.error("Failed to load stats", err);
+                    return null;
+                })
+                .finally(() => {
+                    inflightFetches.delete(slug);
+                });
+            inflightFetches.set(slug, req);
+        }
+        return req;
+    }
 
     class BlogStats extends HTMLElement {
         private observer: IntersectionObserver | null = null;
         private slug: string | undefined;
         private viewTimer: number | undefined;
-        private hasFetchedStats = false;
+        private initialized = false;
+        private currentViews = 0;
+        private currentLikes = 0;
+        private userHasLiked = false;
 
         constructor() {
             super();
             this.slug = this.dataset.slug;
+            const initViews = Number(this.dataset.initialViews);
+            const initLikes = Number(this.dataset.initialLikes);
+            if (Number.isFinite(initViews)) this.currentViews = initViews;
+            if (Number.isFinite(initLikes)) this.currentLikes = initLikes;
         }
 
         connectedCallback() {
             if (!this.slug) return;
+            instances.add(this);
+
+            if (!this.initialized) {
+                this.initInteractive();
+                this.initialized = true;
+            }
+
+            const existing = latestState.get(this.slug);
+            if (existing) {
+                this.applyUI(existing);
+            }
 
             this.observer = new IntersectionObserver(
                 (entries) => {
                     entries.forEach((entry) => {
                         if (entry.isIntersecting) {
-                            // 1. Lazy Load Stats (GET) - Only once
-                            if (!this.hasFetchedStats) {
-                                this.fetchStats();
-                                this.hasFetchedStats = true;
-                                // Initialize event listeners once
-                                this.initInteractive();
-                            }
+                            void fetchStatsOnce(this.slug!);
 
-                            // 2. Start View Timer (POST) - "Time on screen" check
-                            if (
-                                !countedViews.has(this.slug!) &&
-                                !this.viewTimer
-                            ) {
+                            if (!countedViews.has(this.slug!) && !this.viewTimer) {
                                 this.viewTimer = window.setTimeout(() => {
-                                    this.registerView();
-                                }, 2000); // Only count if visible for 2s
+                                    void this.registerView();
+                                }, 2000);
                             }
-                        } else {
-                            // User scrolled away - Cancel view count
-                            if (this.viewTimer) {
-                                clearTimeout(this.viewTimer);
-                                this.viewTimer = undefined;
-                            }
+                        } else if (this.viewTimer) {
+                            clearTimeout(this.viewTimer);
+                            this.viewTimer = undefined;
                         }
                     });
                 },
                 { threshold: 0.5 },
-            ); // Require 50% visibility
+            );
 
             this.observer.observe(this);
         }
 
         disconnectedCallback() {
+            instances.delete(this);
             if (this.viewTimer) clearTimeout(this.viewTimer);
             this.observer?.disconnect();
-        }
-
-        async fetchStats() {
-            if (!this.slug) return;
-            try {
-                const res = await fetch(`/api/stats/${this.slug}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    this.updateUI(data);
-                }
-            } catch (e) {
-                console.error("Failed to load stats", e);
-            }
         }
 
         async registerView() {
             if (!this.slug || countedViews.has(this.slug)) return;
 
             countedViews.add(this.slug);
-            this.viewTimer = undefined; // Clear timer ref
+            this.viewTimer = undefined;
 
             try {
-                const res = await fetch(`/api/stats/${this.slug}`, {
+                const res = await fetch(`/api/stats/${encodeURIComponent(this.slug)}`, {
                     method: "POST",
                     body: JSON.stringify({ type: "view" }),
                     headers: { "Content-Type": "application/json" },
                 });
-                const data = await res.json();
-                this.updateUI(data);
-
-                // We can stop observing now as view is counted
+                if (res.ok) {
+                    const data = (await res.json()) as StatsData;
+                    broadcastStats(this.slug, data);
+                }
                 this.observer?.disconnect();
-            } catch (e) {
-                // Ignore errors
+            } catch {
+                // Ignore transient errors
             }
         }
 
-        updateUI(data: {
-            views: number;
-            likes: number;
-            userHasLiked: boolean;
-        }) {
+        applyUI(data: StatsData) {
+            this.currentViews = data.views;
+            this.currentLikes = data.likes;
+            this.userHasLiked = data.userHasLiked;
+
             const viewsEl = this.querySelector(".views-count");
             const likesEl = this.querySelector(".likes-count");
-            const likeBtn = this.querySelector(".like-button");
+            const likeBtn = this.querySelector(".like-button") as HTMLButtonElement | null;
 
             if (viewsEl) {
-                viewsEl.textContent = data.views.toLocaleString();
+                viewsEl.textContent = data.views.toLocaleString("zh-CN");
                 viewsEl.classList.remove("animate-pulse", "bg-white/5");
             }
             if (likesEl) {
-                likesEl.textContent = data.likes.toLocaleString();
+                likesEl.textContent = data.likes.toLocaleString("zh-CN");
                 likesEl.classList.remove("animate-pulse", "bg-white/5");
             }
-            if (data.userHasLiked) {
-                likeBtn?.classList.add("is-liked");
-                if (likeBtn) (likeBtn as HTMLButtonElement).disabled = true;
+            if (likeBtn) {
+                likeBtn.classList.toggle("is-liked", data.userHasLiked);
+                likeBtn.disabled = data.userHasLiked;
             }
         }
 
         initInteractive() {
-            const likeBtn = this.querySelector(".like-button");
-            const likesEl = this.querySelector(".likes-count");
+            const likeBtn = this.querySelector(".like-button") as HTMLButtonElement | null;
             const shareBtn = this.querySelector(".share-button");
             const shareIcon = this.querySelector(".share-icon");
             const checkIcon = this.querySelector(".check-icon");
-            const tooltip = this.querySelector("#share-tooltip");
+            const tooltip = this.querySelector(".share-tooltip");
 
-            // Like Interaction
             likeBtn?.addEventListener(
                 "click",
                 debounce(
                     async () => {
-                        if (likeBtn.classList.contains("is-liked")) return;
+                        if (!this.slug || this.userHasLiked || likeBtn.classList.contains("is-liked")) {
+                            return;
+                        }
 
-                        // Optimistic UI
-                        if (likesEl)
-                            likesEl.textContent = (
-                                parseInt(likesEl.textContent || "0") + 1
-                            ).toString();
-                        likeBtn.classList.add("is-liked");
-                        (likeBtn as HTMLButtonElement).disabled = true;
+                        // Optimistic update using numeric state (avoids parseInt("1,000") bug)
+                        const optimistic: StatsData = {
+                            views: this.currentViews,
+                            likes: this.currentLikes + 1,
+                            userHasLiked: true,
+                        };
+                        broadcastStats(this.slug, optimistic);
 
                         try {
-                            await fetch(`/api/stats/${this.slug}`, {
+                            const res = await fetch(`/api/stats/${encodeURIComponent(this.slug)}`, {
                                 method: "POST",
                                 body: JSON.stringify({ type: "like" }),
                                 headers: { "Content-Type": "application/json" },
                             });
-                            // No need to fetch updated stats, we trusted optimistic (or we could)
+                            if (res.ok) {
+                                const serverData = (await res.json()) as StatsData;
+                                broadcastStats(this.slug, serverData);
+                            }
                         } catch (e) {
                             console.error("Like failed", e);
                         }
@@ -309,82 +362,41 @@ const { slug, vertical = false } = Astro.props;
             );
 
             let timer: ReturnType<typeof setTimeout> | null = null;
-            // Share Interaction
             shareBtn?.addEventListener(
                 "click",
                 debounce(
                     async () => {
-                        if (timer) {
-                            clearTimeout(timer);
-                        }
+                        if (timer) clearTimeout(timer);
 
                         try {
-                            await navigator.clipboard.writeText(
-                                window.location.href,
-                            );
+                            await navigator.clipboard.writeText(window.location.href);
 
                             if (shareBtn instanceof HTMLElement) {
-                                shareBtn.classList.add(
-                                    "border-green-500/50",
-                                    "bg-green-500/10",
-                                );
+                                shareBtn.classList.add("border-green-500/50", "bg-green-500/10");
                                 shareBtn.classList.remove(
                                     "hover:border-indigo-500/30",
                                     "hover:bg-indigo-500/10",
                                 );
                             }
-                            shareIcon?.classList.add(
-                                "scale-0",
-                                "rotate-90",
-                                "opacity-0",
-                            );
-                            shareIcon?.classList.remove(
-                                "scale-100",
-                                "rotate-0",
-                            );
-                            checkIcon?.classList.remove(
-                                "scale-0",
-                                "rotate-90",
-                                "opacity-0",
-                            );
-                            checkIcon?.classList.add(
-                                "scale-100",
-                                "rotate-0",
-                                "opacity-100",
-                            );
+                            shareIcon?.classList.add("scale-0", "rotate-90", "opacity-0");
+                            shareIcon?.classList.remove("scale-100", "rotate-0");
+                            checkIcon?.classList.remove("scale-0", "rotate-90", "opacity-0");
+                            checkIcon?.classList.add("scale-100", "rotate-0", "opacity-100");
                             tooltip?.classList.remove("opacity-0");
                             tooltip?.classList.add("opacity-100");
 
                             timer = setTimeout(() => {
                                 if (shareBtn instanceof HTMLElement) {
-                                    shareBtn.classList.remove(
-                                        "border-green-500/50",
-                                        "bg-green-500/10",
-                                    );
+                                    shareBtn.classList.remove("border-green-500/50", "bg-green-500/10");
                                     shareBtn.classList.add(
                                         "hover:border-indigo-500/30",
                                         "hover:bg-indigo-500/10",
                                     );
                                 }
-                                shareIcon?.classList.remove(
-                                    "scale-0",
-                                    "rotate-90",
-                                    "opacity-0",
-                                );
-                                shareIcon?.classList.add(
-                                    "scale-100",
-                                    "rotate-0",
-                                );
-                                checkIcon?.classList.add(
-                                    "scale-0",
-                                    "rotate-90",
-                                    "opacity-0",
-                                );
-                                checkIcon?.classList.remove(
-                                    "scale-100",
-                                    "rotate-0",
-                                    "opacity-100",
-                                );
+                                shareIcon?.classList.remove("scale-0", "rotate-90", "opacity-0");
+                                shareIcon?.classList.add("scale-100", "rotate-0");
+                                checkIcon?.classList.add("scale-0", "rotate-90", "opacity-0");
+                                checkIcon?.classList.remove("scale-100", "rotate-0", "opacity-100");
                                 tooltip?.classList.add("opacity-0");
                                 tooltip?.classList.remove("opacity-100");
                                 timer = null;
@@ -400,5 +412,7 @@ const { slug, vertical = false } = Astro.props;
         }
     }
 
-    customElements.define("blog-stats", BlogStats);
+    if (!customElements.get("blog-stats")) {
+        customElements.define("blog-stats", BlogStats);
+    }
 </script>

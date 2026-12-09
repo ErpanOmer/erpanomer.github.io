@@ -84,7 +84,7 @@ interface Heading {
                 .forEach((item) => item.classList.remove("active"));
 
             const activeLink = document.querySelector(
-                `.toc-item[data-slug="${id}"]`,
+                `.toc-item[data-slug="${CSS.escape(id)}"]`,
             );
             if (activeLink) {
                 activeLink.classList.add("active");

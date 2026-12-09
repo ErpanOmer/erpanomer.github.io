@@ -19,7 +19,7 @@
 - 📝 **博客系统** - 完整的 Markdown 博客，支持标签、封面图、阅读时间、RSS 订阅
 - 🚀 **项目展示** - 智能链接系统（外部 URL 自动跳转，站内链接直接打开，暂不可用项目显示提示）
 - 🔧 **智能代理** - GET 请求限制、速率限制（30/min）、智能缓存、超时控制
-- 📊 **访问统计** - 基于 Cloudflare KV 的实时流量统计
+- 📊 **访问统计** - 基于 Cloudflare D1（`site_stats` 原子计数 + Workers Cache API 边缘缓存），不再依赖 `kv_namespaces`
 - 🔒 **安全防护** - URL 长度限制、速率限制、请求方法限制
 - 🎯 **SEO 优化** - Sitemap、Robots.txt、Open Graph、结构化数据
 
@@ -29,15 +29,15 @@
 
 **样式方案**: Tailwind CSS 3.4.17, @tailwindcss/typography
 
-**部署平台**: Cloudflare Workers、D1、Cloudflare KV
+**部署平台**: Cloudflare Workers、D1、Workers Cache API
 
-**图片处理**: Cloudinary, Sharp
+**图片处理**: Cloudinary
 
-**工具库**: dayjs, lodash-es, reading-time, @astrojs/rss, @astrojs/sitemap, @astrojs/cloudflare
+**工具库**: marked, reading-time, @astrojs/rss, @astrojs/sitemap, @astrojs/cloudflare
 
 **Markdown 插件**: remark-modified-time, remark-reading-time
 
-**开发工具**: Wrangler, Express
+**开发工具**: Wrangler
 
 ## 📋 环境要求
 
@@ -64,36 +64,21 @@ npm install
 PUBLIC_CLOUDINARY_CLOUD_NAME=your_cloud_name
 ```
 
-### 配置 Cloudflare Workers（可选）
+### 配置 Cloudflare Workers 与 D1 数据库
 
-编辑 `wrangler.jsonc`：
-
-```json
-{
-  "name": "your-project-name",
-  "main": "./dist/_worker.js/index.js",
-  "compatibility_date": "2025-12-25",
-  "kv_namespaces": [
-    {
-      "binding": "VIEWS",
-      "id": "your_kv_namespace_id"
-    },
-    {
-      "binding": "RATE_LIMIT",
-      "id": "your_rate_limit_namespace_id"
-    }
-  ]
-}
-```
-
-创建 KV 命名空间：
+编辑 `wrangler.jsonc` 中的 `d1_databases` 绑定（本项目已移除全部 `kv_namespaces`，全站计数与限流均不再依赖 KV）：
 
 ```bash
-wrangler kv:namespace create "VIEWS"
-wrangler kv:namespace create "RATE_LIMIT"
-```
+# 初始化或更新本地 D1 表结构与索引
+npx wrangler d1 execute BLOG_DB --local --file=migrations/0003_sidebar_indexes.sql
+npx wrangler d1 execute BLOG_DB --local --file=migrations/0004_site_stats_and_indexes.sql
 
-将返回的 ID 更新到 `wrangler.jsonc` 中。
+# 生产环境首次升级时，先执行远程迁移，再把原 KV 中的 site_views 历史值迁移到 D1：
+npx wrangler d1 execute BLOG_DB --remote --file=migrations/0003_sidebar_indexes.sql
+npx wrangler d1 execute BLOG_DB --remote --file=migrations/0004_site_stats_and_indexes.sql
+# 如需保留历史全站访问量（将 <OLD_VIEWS> 替换为原 KV 中的 site_views 数值）：
+npx wrangler d1 execute BLOG_DB --remote --command "UPDATE site_stats SET value = <OLD_VIEWS>, updated_at = strftime('%s','now')*1000 WHERE key = 'site_views';"
+```
 
 ## 📖 使用指南
 
@@ -247,11 +232,9 @@ erpanomer.github.io/
 - 完整的 meta 标签配置
 
 ### 访问统计
-- 基于 Cloudflare KV 存储
-- Cookie 访客识别（visitor_id）
-- 每日访问量统计（site_views）
-- 防重复计数（has_visited_today cookie）
-- 开发环境回退值（8888）
+- 基于 Cloudflare D1 `site_stats` 原子递增（替代原 Cloudflare KV，彻底消除并发覆盖与 1 write/sec 限制）
+- 通过 `/api/stats/site` 独立上报与 Workers Cache API 60 秒边缘缓存，不阻塞页面 SSR、不在 HTML 上种 Cookie
+- 按 `CF-Connecting-IP` + UA 哈希实现 24 小时防重复计数（清除 Cookie 无法绕过）
 
 ### 代理功能
 - **安全限制**：仅允许 GET 请求，URL 最大 2000 字符

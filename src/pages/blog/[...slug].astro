@@ -4,7 +4,13 @@ import { getEntry } from "astro:content";
 import getReadingTime from "reading-time";
 import Giscus from "@/components/Giscus.astro";
 
-import { getPopularPosts, getRecentPosts, syncPost } from "@/lib/db";
+import { syncPost } from "@/lib/db";
+import { getCatalog, catalogCacheContext } from "@/lib/blog-catalog";
+import { getSiteViewCount } from "@/lib/site-stats";
+import {
+    extractHeadingsAndInjectIds,
+    renderAndSanitizePostHtml,
+} from "@/lib/sanitize-html";
 import {
     formatPostDate,
     getDbPostBySlug,
@@ -26,18 +32,34 @@ if (!slug) {
 }
 
 const db = Astro.locals.runtime?.env?.BLOG_DB;
+const catalogCache = catalogCacheContext(Astro.url);
+
 // --------------------------------------------------------
-// 2. Fetch Post Data (Static + D1)
+// 2. Fetch Post Data, Cached Sidebars & Site Visits in Parallel
 // --------------------------------------------------------
-let dbPostRow: any = null;
-try {
-    if (db) dbPostRow = await getDbPostBySlug(db, slug, true, true);
-} catch (e) {
-    console.error('Failed to fetch D1 post:', e);
+const [dbPostResult, recentCatalogResult, popularCatalogResult, siteVisitsResult] =
+    await Promise.allSettled([
+        db ? getDbPostBySlug(db, slug, true, true) : Promise.resolve(null),
+        getCatalog(db, { q: "", tag: "", sort: "latest", includeMeta: false }, 4, catalogCache),
+        getCatalog(db, { q: "", tag: "", sort: "views", includeMeta: false }, 4, catalogCache),
+        getSiteViewCount(db, catalogCache),
+    ]);
+
+if (dbPostResult.status === "rejected") {
+    console.error("Failed to fetch D1 post:", dbPostResult.reason);
+}
+if (recentCatalogResult.status === "rejected") {
+    console.error("Failed to fetch recent posts for sidebar:", recentCatalogResult.reason);
+}
+if (popularCatalogResult.status === "rejected") {
+    console.error("Failed to fetch popular posts for sidebar:", popularCatalogResult.reason);
 }
 
+const dbPostRow: any = dbPostResult.status === "fulfilled" ? dbPostResult.value : null;
+const siteVisits = siteVisitsResult.status === "fulfilled" ? siteVisitsResult.value : null;
+
 if (dbPostRow?.deleted_at != null || (dbPostRow?.title?.trim() && dbPostRow.draft !== 0)) {
-    return new Response(null, { status: 404 });
+    return Astro.rewrite("/404");
 }
 // Legacy rows may contain only counters, rather than published article metadata.
 const dbPost = dbPostRow?.title?.trim() ? normalizeDbPost(dbPostRow) : null;
@@ -45,27 +67,30 @@ const shouldLoadStaticEntry = !dbPost || (!dbPost.htmlContent && !dbPost.content
 const postEntry = shouldLoadStaticEntry ? await getEntry("blog", slug) : null;
 
 if ((!postEntry && !dbPost) || postEntry?.data.draft) {
-    return new Response(null, { status: 404, headers: { 'Location': '/404' } });
+    return Astro.rewrite("/404");
 }
 
 // --------------------------------------------------------
-// 3. Lazy Sync & Legacy DB Check for Static Posts
+// 3. Non-Blocking Lazy Sync for Static Posts
 // --------------------------------------------------------
 if (db && postEntry && !dbPostRow) {
-    try {
-        await syncPost(db, {
-            slug,
-            title: postEntry.data.title,
-            description: postEntry.data.description,
-            pubDate: postEntry.data.pubDate,
-            lastModified: postEntry.data.lastModified,
-            author: postEntry.data.author,
-            cover: postEntry.data.cover,
-            tags: postEntry.data.tags,
-            draft: postEntry.data.draft ?? false,
-        });
-    } catch (e) {
+    const syncTask = syncPost(db, {
+        slug,
+        title: postEntry.data.title,
+        description: postEntry.data.description,
+        pubDate: postEntry.data.pubDate,
+        lastModified: postEntry.data.lastModified,
+        author: postEntry.data.author,
+        cover: postEntry.data.cover,
+        tags: postEntry.data.tags,
+        draft: postEntry.data.draft ?? false,
+    }).catch((e) => {
         console.error("Failed to sync static post metadata:", e);
+    });
+
+    const waitUntil = Astro.locals.runtime?.ctx?.waitUntil;
+    if (typeof waitUntil === "function") {
+        waitUntil.call(Astro.locals.runtime.ctx, syncTask);
     }
 }
 
@@ -79,28 +104,23 @@ const lastModifiedVal = parsePostDate(dbPost?.lastModified) || postEntry?.data.l
 const author = dbPost?.author || postEntry?.data.author || 'ErpanOmer';
 const cover = dbPost?.cover || postEntry?.data.cover || null;
 const tags = dbPost?.tags?.length ? dbPost.tags : (postEntry?.data.tags || []);
+const initialViews = typeof dbPostRow?.views === "number" ? dbPostRow.views : 0;
+const initialLikes = typeof dbPostRow?.likes === "number" ? dbPostRow.likes : 0;
 
 // --------------------------------------------------------
-// 5. Sidebar Lists (Recent & Popular)
+// 5. Sidebar Lists (Recent & Popular, Merged + Cached)
 // --------------------------------------------------------
-const [recentPostsResult, popularPostsResult] = await Promise.allSettled([
-    db ? getRecentPosts(db, 3, slug) : Promise.resolve([]),
-    db ? getPopularPosts(db, 3, slug) : Promise.resolve([]),
-]);
-
-if (recentPostsResult.status === "rejected") {
-    console.error("Failed to fetch recent posts for sidebar:", recentPostsResult.reason);
-}
-
-if (popularPostsResult.status === "rejected") {
-    console.error("Failed to fetch popular posts for sidebar:", popularPostsResult.reason);
-}
-
-const recentPosts = recentPostsResult.status === "fulfilled" ? recentPostsResult.value : [];
-const popularPosts = popularPostsResult.status === "fulfilled" ? popularPostsResult.value : [];
+const recentPosts =
+    recentCatalogResult.status === "fulfilled"
+        ? recentCatalogResult.value.items.filter((item) => item.slug !== slug).slice(0, 3)
+        : [];
+const popularPosts =
+    popularCatalogResult.status === "fulfilled"
+        ? popularCatalogResult.value.items.filter((item) => item.slug !== slug).slice(0, 3)
+        : [];
 
 // --------------------------------------------------------
-// 6. Content Rendering & Heading Extraction
+// 6. Content Rendering, Sanitization & Heading Extraction
 // --------------------------------------------------------
 let Content: any = null;
 let remarkPluginFrontmatter: any = {};
@@ -114,40 +134,23 @@ if (postEntry) {
     remarkPluginFrontmatter = rendered.remarkPluginFrontmatter || {};
     headings = rendered.headings || [];
 } else if (dbPost) {
-    // D1-only post — use html_content or fallback to content
-    htmlContentForDbOnly = dbPost.htmlContent || dbPost.content || '';
+    // D1-only post — sanitize HTML or render Markdown safely
+    const sanitizedHtml = renderAndSanitizePostHtml(dbPost.htmlContent, dbPost.content);
 
-    // Calculate reading time
-    const textContent = htmlContentForDbOnly.replace(/<[^>]*>?/gm, '');
+    // Calculate reading time from plain text
+    const textContent = sanitizedHtml.replace(/<[^>]*>?/gm, '');
     remarkPluginFrontmatter.minutesRead = getReadingTime(textContent).text;
 
-    // Extract headings and inject IDs if missing so TOC works
-    const headingRegex = /<h([1-6])(.*?)>(.*?)<\/h\1>/gi;
-    htmlContentForDbOnly = htmlContentForDbOnly.replace(headingRegex, (match, level, attrs, text) => {
-        // extract id if exists
-        let idMatch = attrs.match(/id="([^"]+)"/i) || attrs.match(/id='([^']+)'/i);
-        let slug = idMatch ? idMatch[1] : '';
-        
-        // Strip tags from inner text for the TOC text
-        const cleanText = text.replace(/<[^>]*>?/gm, '').trim();
-        
-        if (!slug) {
-            // Generate slug
-            slug = cleanText.toLowerCase().replace(/[\s\W-]+/g, '-').replace(/^-+|-+$/g, '') || `heading-${Math.random().toString(36).slice(2, 7)}`;
-            
-            // Add id to attrs
-            match = `<h${level} id="${slug}"${attrs}>${text}</h${level}>`;
-        }
-        
-        headings.push({
-            depth: parseInt(level, 10),
-            slug,
-            text: cleanText
-        });
-        
-        return match;
-    });
+    // Extract headings and inject deterministic Unicode-safe IDs
+    const extracted = extractHeadingsAndInjectIds(sanitizedHtml);
+    htmlContentForDbOnly = extracted.html;
+    headings = extracted.headings;
 }
+
+Astro.response.headers.set(
+    "Cache-Control",
+    "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+);
 
 const jsonLd = {
     "@context": "https://schema.org",
@@ -172,14 +175,15 @@ const jsonLd = {
 <BaseLayout
     title={title}
     description={description}
-    image={cover}
+    image={cover ?? undefined}
     type="article"
     publishedTime={pubDate}
     tags={tags}
+    viewCount={siteVisits}
 >
     <script
         type="application/ld+json"
-        set:html={JSON.stringify(jsonLd)}
+        set:html={JSON.stringify(jsonLd).replace(/</g, "\\u003c")}
         slot="head"
     />
 
@@ -208,7 +212,12 @@ const jsonLd = {
                     >
                 </a>
 
-                <BlogStats slug={slug} vertical={true} />
+                <BlogStats
+                    slug={slug}
+                    vertical={true}
+                    initialViews={initialViews}
+                    initialLikes={initialLikes}
+                />
             </div>
         </div>
 
@@ -340,8 +349,9 @@ const jsonLd = {
                                 详细的 🚀<a
                                     class="text-yellow-400 underline inline-block"
                                     href="https://github.com/ErpanOmer/erpanomer.github.io/blob/master/README.md"
-                                    target="_blank">部署文档</a
-                                > 以帮你安排好！ 你的 Star 是对我持续开发的最大鼓励！点击右侧按钮前往
+                                    target="_blank"
+                                    rel="noopener noreferrer">部署文档</a
+                                > 已帮你安排好！ 你的 Star 是对我持续开发的最大鼓励！点击右侧按钮前往
                                 GitHub 支持我。
                             </p>
                         </div>
@@ -397,7 +407,12 @@ const jsonLd = {
 
     <!-- Mobile Action Bar (Fixed Bottom) -->
     <div class="lg:hidden">
-        <BlogStats slug={slug} vertical={false} />
+        <BlogStats
+            slug={slug}
+            vertical={false}
+            initialViews={initialViews}
+            initialLikes={initialLikes}
+        />
     </div>
 
     <!-- Lightbox UI -->

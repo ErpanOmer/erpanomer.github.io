@@ -1,4 +1,4 @@
-import { generateFingerprint } from "@/pages/tools/device-fingerprint/fingerprint-sdk.js";
+import { generateFingerprint } from "@/lib/fingerprint-sdk.js";
 
 export function initFingerprint() {
     // UI Elements

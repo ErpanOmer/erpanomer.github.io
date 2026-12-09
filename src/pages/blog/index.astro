@@ -4,17 +4,25 @@ import { TOP_TAG_LIMIT, formatCatalogStat } from '@/lib/catalog-presentation';
 import { getCatalog, catalogCacheContext } from '@/lib/blog-catalog';
 import { CatalogInputError, parseCatalogOptions, type CatalogPage } from '@/lib/public-posts';
 import { renderPostCard } from '@/lib/post-card';
+import { getSiteViewCount } from '@/lib/site-stats';
 
 let options;
 let page: CatalogPage = { items: [], nextCursor: null, hasMore: false, source: 'combined' };
 let error = '';
+const catalogCache = catalogCacheContext(Astro.url);
+const db = Astro.locals.runtime?.env?.BLOG_DB;
+const siteVisitsPromise = getSiteViewCount(db, catalogCache);
 try {
     options = { ...parseCatalogOptions(Astro.url.searchParams), includeMeta: true };
-    page = await getCatalog(Astro.locals.runtime?.env?.BLOG_DB, options, undefined, catalogCacheContext(Astro.url));
+    page = await getCatalog(db, options, undefined, catalogCache);
 } catch (err) {
     Astro.response.status = err instanceof CatalogInputError ? 400 : 503;
     error = err instanceof CatalogInputError ? err.message : '文章暂时加载失败，请稍后重试。';
     if (!(err instanceof CatalogInputError)) console.error('Blog page query failed:', err);
+}
+const siteVisits = await siteVisitsPromise;
+if (!error && page.source === 'combined') {
+    Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
 }
 options ??= { q: '', tag: '', sort: 'latest' as const, includeMeta: true };
 const meta = page.meta;
@@ -24,7 +32,7 @@ nextParams.delete('includeMeta');
 if (page.nextCursor) nextParams.set('cursor',page.nextCursor);
 const initial = JSON.stringify({ page, options, error }).replace(/</g,'\\u003c');
 ---
-<BaseLayout title="文章 · 前端技术官" description="ErpanOmer 的前端工程、AI 开发与职业思考。按标签探索文章，搜索你的下一个答案。">
+<BaseLayout title="文章 · 前端技术官" description="ErpanOmer 的前端工程、AI 开发与职业思考。按标签探索文章，搜索你的下一个答案。" viewCount={siteVisits}>
     <div class="site-container blog-shell" id="blog-app">
         <header class="catalog-header" aria-labelledby="catalog-title">
             <div class="catalog-header-top">

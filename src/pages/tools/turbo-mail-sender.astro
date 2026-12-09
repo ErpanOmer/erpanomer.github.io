@@ -3,6 +3,8 @@ import BaseLayout from "@/layouts/BaseLayout.astro";
 import PageIntro from "@/components/PageIntro.astro";
 import "quill/dist/quill.snow.css";
 
+export const prerender = true;
+
 const title = "Turbo Mail Sender";
 const description = "批量邮件群发工具，支持 SMTP 配置与可视化编辑。";
 ---
@@ -604,11 +606,14 @@ lisi@example.com
                 (cachedConfig as any)[config.cacheKey] || config.defaultVal;
         });
 
+        // Clean up any legacy plaintext password previously saved in localStorage
         if (cachedConfig.senderPass) {
-            const passEl = document.getElementById(
-                "senderPass",
-            ) as HTMLInputElement;
-            if (passEl) passEl.value = cachedConfig.senderPass;
+            delete cachedConfig.senderPass;
+            try {
+                localStorage.setItem(CONFIG_KEY, JSON.stringify(cachedConfig));
+            } catch {
+                // Ignore storage write errors.
+            }
         }
 
         // 3. Event Listeners
@@ -700,7 +705,7 @@ lisi@example.com
                 ) as HTMLTextAreaElement;
                 if (emails && recipientListEl) {
                     const unique = [...new Set(emails)];
-                    recipientListEl.value = unique.join("\\n");
+                    recipientListEl.value = unique.join("\n");
                     updateCount();
                     addLog(`已导入 ${unique.length} 个邮箱`, "cmd");
                 } else {
@@ -750,15 +755,18 @@ lisi@example.com
             const uniqueEmails = [...new Set(emails)];
             if (uniqueEmails.length === 0) return alert("收件人列表为空");
 
-            // Save Config
-            const config: any = {
+            // Save non-sensitive config only (never persist plaintext SMTP password in localStorage)
+            const config = {
                 smtpHost: host,
                 smtpPort: port,
                 senderEmail: user,
-                senderPass: pass,
                 apiBaseUrl: baseUrl,
             };
-            localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+            try {
+                localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+            } catch {
+                // Ignore storage write errors.
+            }
 
             const btn = document.getElementById("sendBtn") as HTMLButtonElement;
             btn.disabled = true;
@@ -893,7 +901,11 @@ lisi@example.com
             });
             const div = document.createElement("div");
             div.style.color = colors[type] || "#3b82f6";
-            div.innerHTML = `<span style="opacity:.5">[${time}]</span> ${msg}`;
+            const timeSpan = document.createElement("span");
+            timeSpan.style.opacity = "0.5";
+            timeSpan.textContent = `[${time}] `;
+            div.appendChild(timeSpan);
+            div.appendChild(document.createTextNode(String(msg)));
             box.appendChild(div);
             box.scrollTop = box.scrollHeight;
             if (box.children.length > 500)

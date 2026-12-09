@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import PageIntro from '@/components/PageIntro.astro';
+
+export const prerender = true;
 const tools = [
     { title:'Device Fingerprint', name:'设备指纹生成器', description:'在浏览器中生成设备标识，查看 Canvas、Audio 与浏览器特征的构成。', code:'DF', href:'/tools/device-fingerprint' },
     { title:'Turbo Mail Sender', name:'邮件群发工作台', description:'配置邮件服务、编辑内容与管理发送队列。需要配合独立邮件后端服务使用。', code:'TM', href:'/tools/turbo-mail-sender' },

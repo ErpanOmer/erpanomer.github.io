@@ -2,6 +2,8 @@
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import PageIntro from '@/components/PageIntro.astro';
 import ProjectGrid from '@/components/ProjectGrid.astro';
+
+export const prerender = true;
 ---
 <BaseLayout title="项目与作品" description="ErpanOmer 的开源项目、开发工具与工程实践，从界面交互到 Cloudflare 边缘服务。">
     <div class="site-container page-shell"><PageIntro eyebrow="ERPANOMER / PROJECTS" title="从想法到作品。" description="把工程经验变成可以使用的产品、工具与知识。这里是我持续构建的一部分。" /><ProjectGrid wide /></div>

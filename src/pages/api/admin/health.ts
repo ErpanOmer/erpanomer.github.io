@@ -1,8 +1,13 @@
 import type { APIRoute } from 'astro';
 import { requireAdmin } from '@/lib/admin-auth';
 
+const JSON_HEADERS = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+};
+
 export const GET: APIRoute = async ({ request, locals }) => {
-    const env = locals.runtime.env;
+    const env = locals.runtime?.env;
 
     const authError = await requireAdmin(request, env);
     if (authError) return authError;
@@ -21,6 +26,6 @@ export const GET: APIRoute = async ({ request, locals }) => {
                 author: 'ErpanOmer',
             },
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        { status: 200, headers: JSON_HEADERS },
     );
 };

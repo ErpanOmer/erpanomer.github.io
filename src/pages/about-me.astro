@@ -10,13 +10,24 @@ import {
     formatCompactCount,
     formatExactCount,
 } from "@/lib/social-stats";
+import { getSiteViewCount } from "@/lib/site-stats";
 
-const [socialStats, catalogResult] = await Promise.all([
-    fetchSocialStats({ transport:import.meta.env.PROD?'service':'public',serviceBinding:import.meta.env.PROD?Astro.locals.runtime?.env.GET_FANS_WORKER:null }),
-    getCatalogMetadata(Astro.locals.runtime?.env?.BLOG_DB, catalogCacheContext(Astro.url)).catch(error=>{console.error('About page statistics:',error);return null;}),
+const catalogCache = catalogCacheContext(Astro.url);
+const [socialStats, catalogResult, siteVisits] = await Promise.all([
+    fetchSocialStats({
+        transport: import.meta.env.PROD ? 'service' : 'public',
+        serviceBinding: import.meta.env.PROD ? Astro.locals.runtime?.env.GET_FANS_WORKER : null,
+        cache: catalogCache,
+    }),
+    getCatalogMetadata(Astro.locals.runtime?.env?.BLOG_DB, catalogCache).catch(error=>{console.error('About page statistics:',error);return null;}),
+    getSiteViewCount(Astro.locals.runtime?.env?.BLOG_DB, catalogCache),
 ]);
 const websiteStats = catalogResult ?? null;
 const combinedStats = combineInfluenceStats(socialStats,websiteStats);
+
+if (websiteStats) {
+    Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
+}
 
 const proofStats = [
     {
@@ -96,6 +107,7 @@ const expertise = [
 <BaseLayout
     title="关于我"
     description="ErpanOmer，资深 Web 前端专家，专注复杂前端架构、Node.js、Electron、Shopify 与 Cloudflare 边缘系统。"
+    viewCount={siteVisits}
 >
     <div class="site-container page-shell about-page">
         <header class="about-intro" aria-labelledby="about-title">
@@ -159,7 +171,7 @@ const expertise = [
                 <p>文章、开源项目与日常分享，也可以在这些平台找到我。</p>
             </div>
 
-            <ContentPlatformGrid socialStats={socialStats} websiteStats={websiteStats} siteVisits={Astro.locals.viewCount ?? null} />
+            <ContentPlatformGrid socialStats={socialStats} websiteStats={websiteStats} siteVisits={siteVisits} />
         </section>
 
         <section class="flex flex-col gap-5 rounded-xl border border-gh-border bg-gh-surface p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">

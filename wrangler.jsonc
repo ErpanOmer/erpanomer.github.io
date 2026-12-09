@@ -2,7 +2,6 @@
     "$schema": "node_modules/wrangler/config-schema.json",
     "name": "erpanomer-website",
     "main": "./dist/_worker.js/index.js",
-    // 更新为今天的日期
     "compatibility_date": "2025-12-25",
     "compatibility_flags": [
         "nodejs_compat"
@@ -15,20 +14,6 @@
         {
             "binding": "GET_FANS_WORKER",
             "service": "get-fans-worker"
-        }
-    ],
-    "kv_namespaces": [
-        {
-            "binding": "VIEWS",
-            "id": "3e8f221b3ceb4c0c8078b61810cd4579"
-        },
-        {
-            "binding": "RATE_LIMIT",
-            "id": "3e8f221b3ceb4c0c8078b61810cd4579"
-        },
-        {
-            "binding": "JUEJIN_KV",
-            "id": "3e8f221b3ceb4c0c8078b61810cd4579"
         }
     ],
     "d1_databases": [

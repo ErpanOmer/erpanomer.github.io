@@ -17,132 +17,256 @@ export interface DBPost {
     userHasLiked?: boolean;
 }
 
+export interface PostStatsSnapshot {
+    views: number;
+    likes: number;
+    userHasLiked: boolean;
+}
+
+export interface StatMutationResult extends PostStatsSnapshot {
+    updated: boolean;
+    found: boolean;
+}
+
+const VIEW_RATE_LIMIT_MS = 15 * 60 * 1000; // 15 minutes
+const INTERACTION_RETENTION_MS = 48 * 60 * 60 * 1000; // 48 hours
+
 // Helper to hash Visitor ID / Identifier for privacy
 export async function hashIdentifier(identifier: string): Promise<string> {
     const encoder = new TextEncoder();
     const data = encoder.encode(identifier);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function getPost(db: D1Database, slug: string, visitorId?: string): Promise<DBPost | null> {
-    const post = await db.prepare(
-        "SELECT * FROM posts WHERE slug = ?"
-    ).bind(slug).first<DBPost>();
+/**
+ * Fetches lightweight post stats (never loads content/html_content) in a single batched round-trip.
+ */
+export async function getPost(
+    db: D1Database,
+    slug: string,
+    idHash?: string,
+): Promise<DBPost | null> {
+    if (idHash) {
+        const [postRes, likeRes] = await db.batch([
+            db
+                .prepare(
+                    "SELECT slug, views, likes, draft, deleted_at FROM posts WHERE slug = ? AND deleted_at IS NULL",
+                )
+                .bind(slug),
+            db
+                .prepare(
+                    "SELECT 1 FROM interactions WHERE slug = ? AND action_type = 'like' AND ip_hash = ? LIMIT 1",
+                )
+                .bind(slug, idHash),
+        ]);
 
-    if (!post) return null;
-
-    // Parse tags if needed (it comes as string)
-    // post.tags = JSON.parse(post.tags as string);
-
-    if (visitorId) {
-        const idHash = await hashIdentifier(visitorId);
-        const likeRecord = await db.prepare(
-            "SELECT 1 FROM interactions WHERE slug = ? AND action_type = 'like' AND ip_hash = ?"
-        ).bind(slug, idHash).first();
-        post.userHasLiked = !!likeRecord;
-    } else {
-        post.userHasLiked = false;
+        const post = (postRes.results[0] as DBPost | undefined) ?? null;
+        if (!post) return null;
+        post.userHasLiked = likeRes.results.length > 0;
+        return post;
     }
 
+    const post = await db
+        .prepare(
+            "SELECT slug, views, likes, draft, deleted_at FROM posts WHERE slug = ? AND deleted_at IS NULL",
+        )
+        .bind(slug)
+        .first<DBPost>();
+
+    if (!post) return null;
+    post.userHasLiked = false;
     return post;
 }
 
-export async function incrementView(db: D1Database, slug: string, visitorId: string) {
-    const idHash = await hashIdentifier(visitorId);
+export async function incrementView(
+    db: D1Database,
+    slug: string,
+    idHash: string,
+): Promise<StatMutationResult> {
     const now = Date.now();
-    const fifteenMinutesAgo = now - 15 * 60 * 1000;
+    const fifteenMinutesAgo = now - VIEW_RATE_LIMIT_MS;
 
-    // Check for recent view
-    const recentView = await db.prepare(
-        "SELECT 1 FROM interactions WHERE slug = ? AND action_type = 'view' AND ip_hash = ? AND created_at > ?"
-    ).bind(slug, idHash, fifteenMinutesAgo).first();
+    // 1st round-trip (batched): check post existence, recent view, and like status
+    const [postRes, recentRes, likeRes] = await db.batch([
+        db
+            .prepare(
+                "SELECT slug, views, likes FROM posts WHERE slug = ? AND draft = 0 AND deleted_at IS NULL",
+            )
+            .bind(slug),
+        db
+            .prepare(
+                "SELECT 1 FROM interactions WHERE slug = ? AND action_type = 'view' AND ip_hash = ? AND created_at > ? LIMIT 1",
+            )
+            .bind(slug, idHash, fifteenMinutesAgo),
+        db
+            .prepare(
+                "SELECT 1 FROM interactions WHERE slug = ? AND action_type = 'like' AND ip_hash = ? LIMIT 1",
+            )
+            .bind(slug, idHash),
+    ]);
 
-    if (recentView) {
-        return false; // Rate limited
+    const post = postRes.results[0] as { views?: number; likes?: number } | undefined;
+    if (!post) {
+        return { views: 0, likes: 0, userHasLiked: false, updated: false, found: false };
     }
 
-    // Record interaction
-    await db.prepare(
-        "INSERT INTO interactions (slug, action_type, ip_hash, created_at) VALUES (?, 'view', ?, ?)"
-    ).bind(slug, idHash, now).run();
+    const userHasLiked = likeRes.results.length > 0;
+    if (recentRes.results.length > 0) {
+        return {
+            views: post.views || 0,
+            likes: post.likes || 0,
+            userHasLiked,
+            updated: false,
+            found: true,
+        };
+    }
 
-    // Upsert views in posts table
-    await db.prepare(`
-    INSERT INTO posts (slug, views, updated_at) VALUES (?, 1, ?)
-    ON CONFLICT(slug) DO UPDATE SET views = views + 1, updated_at = ?
-  `).bind(slug, now, now).run();
+    // 2nd round-trip (batched): insert view log + atomic increment with RETURNING
+    const statements = [
+        db
+            .prepare(
+                "INSERT INTO interactions (slug, action_type, ip_hash, created_at) VALUES (?, 'view', ?, ?)",
+            )
+            .bind(slug, idHash, now),
+        db
+            .prepare(
+                "UPDATE posts SET views = views + 1, updated_at = ? WHERE slug = ? AND deleted_at IS NULL RETURNING views, likes",
+            )
+            .bind(now, slug),
+    ];
 
-    return true;
+    if (now % 20 === 0) {
+        statements.push(
+            db
+                .prepare(
+                    "DELETE FROM interactions WHERE action_type IN ('view', 'site_view') AND created_at < ?",
+                )
+                .bind(now - INTERACTION_RETENTION_MS),
+        );
+    }
+
+    const writeResults = await db.batch(statements);
+    const updatedRow = writeResults[1]?.results?.[0] as
+        | { views?: number; likes?: number }
+        | undefined;
+
+    return {
+        views: updatedRow?.views ?? (post.views || 0) + 1,
+        likes: updatedRow?.likes ?? (post.likes || 0),
+        userHasLiked,
+        updated: true,
+        found: true,
+    };
 }
 
-export async function toggleLike(db: D1Database, slug: string, visitorId: string) {
-    const idHash = await hashIdentifier(visitorId);
+export async function toggleLike(
+    db: D1Database,
+    slug: string,
+    idHash: string,
+): Promise<StatMutationResult> {
     const now = Date.now();
 
-    const existingLike = await db.prepare(
-        "SELECT 1 FROM interactions WHERE slug = ? AND action_type = 'like' AND ip_hash = ?"
-    ).bind(slug, idHash).first();
+    const [postRes, existingLikeRes] = await db.batch([
+        db
+            .prepare(
+                "SELECT slug, views, likes FROM posts WHERE slug = ? AND draft = 0 AND deleted_at IS NULL",
+            )
+            .bind(slug),
+        db
+            .prepare(
+                "SELECT 1 FROM interactions WHERE slug = ? AND action_type = 'like' AND ip_hash = ? LIMIT 1",
+            )
+            .bind(slug, idHash),
+    ]);
 
-    if (existingLike) {
-        return { added: false, error: 'Already liked' };
+    const post = postRes.results[0] as { views?: number; likes?: number } | undefined;
+    if (!post) {
+        return { views: 0, likes: 0, userHasLiked: false, updated: false, found: false };
     }
 
-    await db.prepare(
-        "INSERT INTO interactions (slug, action_type, ip_hash, created_at) VALUES (?, 'like', ?, ?)"
-    ).bind(slug, idHash, now).run();
+    if (existingLikeRes.results.length > 0) {
+        return {
+            views: post.views || 0,
+            likes: post.likes || 0,
+            userHasLiked: true,
+            updated: false,
+            found: true,
+        };
+    }
 
-    // Upsert likes in posts table
-    await db.prepare(`
-    INSERT INTO posts (slug, likes, updated_at) VALUES (?, 1, ?)
-    ON CONFLICT(slug) DO UPDATE SET likes = likes + 1, updated_at = ?
-  `).bind(slug, now, now).run();
+    const writeResults = await db.batch([
+        db
+            .prepare(
+                "INSERT INTO interactions (slug, action_type, ip_hash, created_at) VALUES (?, 'like', ?, ?)",
+            )
+            .bind(slug, idHash, now),
+        db
+            .prepare(
+                "UPDATE posts SET likes = likes + 1, updated_at = ? WHERE slug = ? AND deleted_at IS NULL RETURNING views, likes",
+            )
+            .bind(now, slug),
+    ]);
 
-    return { added: true };
+    const updatedRow = writeResults[1]?.results?.[0] as
+        | { views?: number; likes?: number }
+        | undefined;
+
+    return {
+        views: updatedRow?.views ?? (post.views || 0),
+        likes: updatedRow?.likes ?? (post.likes || 0) + 1,
+        userHasLiked: true,
+        updated: true,
+        found: true,
+    };
 }
 
 // Sync function to upsert post data from Markdown
-export async function syncPost(db: D1Database, data: {
-    slug: string;
-    title: string;
-    description: string;
-    pubDate: Date;
-    lastModified?: Date;
-    author: string;
-    cover?: string;
-    tags: string[];
-    draft: boolean;
-}) {
+export async function syncPost(
+    db: D1Database,
+    data: {
+        slug: string;
+        title: string;
+        description: string;
+        pubDate: Date;
+        lastModified?: Date;
+        author: string;
+        cover?: string;
+        tags: string[];
+        draft: boolean;
+    },
+) {
     const now = Date.now();
 
-    // Use upsert ensuring we don't overwrite views/likes if row exists is slightly complex with REPLACE
-    // SQLite UPSERT syntax:
-    await db.prepare(`
-    INSERT INTO posts (slug, title, description, pub_date, last_modified, author, cover, tags, draft, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(slug) DO UPDATE SET
-      title = excluded.title,
-      description = excluded.description,
-      pub_date = excluded.pub_date,
-      last_modified = excluded.last_modified,
-      author = excluded.author,
-      cover = excluded.cover,
-      tags = excluded.tags,
-      draft = excluded.draft,
-      updated_at = excluded.updated_at
-  `).bind(
-        data.slug,
-        data.title,
-        data.description,
-        data.pubDate.getTime(),
-        data.lastModified ? data.lastModified.getTime() : now,
-        data.author,
-        data.cover || '',
-        JSON.stringify(data.tags),
-        data.draft ? 1 : 0,
-        now
-    ).run();
+    await db
+        .prepare(
+            `INSERT INTO posts (slug, title, description, pub_date, last_modified, author, cover, tags, draft, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(slug) DO UPDATE SET
+               title = excluded.title,
+               description = excluded.description,
+               pub_date = excluded.pub_date,
+               last_modified = excluded.last_modified,
+               author = excluded.author,
+               cover = excluded.cover,
+               tags = excluded.tags,
+               draft = excluded.draft,
+               updated_at = excluded.updated_at`,
+        )
+        .bind(
+            data.slug,
+            data.title,
+            data.description,
+            data.pubDate.getTime(),
+            data.lastModified ? data.lastModified.getTime() : now,
+            data.author,
+            data.cover || "",
+            JSON.stringify(data.tags),
+            data.draft ? 1 : 0,
+            now,
+        )
+        .run();
 }
 
 function getPublishedPostListWhere(excludeSlug?: string) {
@@ -171,16 +295,18 @@ export async function getRecentPosts(
     excludeSlug?: string,
 ): Promise<DBPost[]> {
     const { where, binds } = getPublishedPostListWhere(excludeSlug);
-    const { results } = await db.prepare(
-        `SELECT slug, title, pub_date, views
-         FROM posts
-         WHERE ${where}
-         ORDER BY pub_date DESC
-         LIMIT ?`
-    ).bind(...binds, limit).all<DBPost>();
+    const { results } = await db
+        .prepare(
+            `SELECT slug, title, pub_date, views
+             FROM posts
+             WHERE ${where}
+             ORDER BY pub_date DESC
+             LIMIT ?`,
+        )
+        .bind(...binds, limit)
+        .all<DBPost>();
     return results;
 }
-
 
 export async function getPopularPosts(
     db: D1Database,
@@ -188,24 +314,15 @@ export async function getPopularPosts(
     excludeSlug?: string,
 ): Promise<DBPost[]> {
     const { where, binds } = getPublishedPostListWhere(excludeSlug);
-    const { results } = await db.prepare(
-        `SELECT slug, title, pub_date, views
-         FROM posts
-         WHERE ${where}
-         ORDER BY views DESC, pub_date DESC
-         LIMIT ?`
-    ).bind(...binds, limit).all<DBPost>();
+    const { results } = await db
+        .prepare(
+            `SELECT slug, title, pub_date, views
+             FROM posts
+             WHERE ${where}
+             ORDER BY views DESC, pub_date DESC
+             LIMIT ?`,
+        )
+        .bind(...binds, limit)
+        .all<DBPost>();
     return results;
-}
-
-export async function getAllPostStats(db: D1Database): Promise<Record<string, { views: number; likes: number }>> {
-    const { results } = await db.prepare(
-        "SELECT slug, views, likes FROM posts"
-    ).all<{ slug: string; views: number; likes: number }>();
-
-    // Convert to dictionary for O(1) lookup
-    return results.reduce((acc, curr) => {
-        acc[curr.slug] = { views: curr.views || 0, likes: curr.likes || 0 };
-        return acc;
-    }, {} as Record<string, { views: number; likes: number }>);
 }

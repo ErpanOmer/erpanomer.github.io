@@ -7,8 +7,22 @@ export function getPostCoverUrl(value: string | null): string | null {
     if (!value) return null;
     try {
         const url = new URL(value, 'https://erpanomer.nurverse.com');
-        return ['https:', 'http:'].includes(url.protocol) ? url.href : null;
-    } catch { return null; }
+        if (!['https:', 'http:'].includes(url.protocol)) return null;
+
+        // Optimize bare Cloudinary upload URLs for thumbnail display when no width/format transform is present
+        if (
+            url.hostname === 'res.cloudinary.com' &&
+            url.pathname.includes('/image/upload/') &&
+            !url.pathname.includes('/f_auto') &&
+            !url.pathname.includes('/w_')
+        ) {
+            url.pathname = url.pathname.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_640/');
+        }
+
+        return url.href;
+    } catch {
+        return null;
+    }
 }
 export function renderPostCard(post: PostSummary, withCover = true): string {
     const date = new Date(post.pubDate);

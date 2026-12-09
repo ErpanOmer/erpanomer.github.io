@@ -2,7 +2,9 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import PageIntro from "@/components/PageIntro.astro";
 import CodeBlock from "@/components/CodeBlock.astro";
-import UsageCode from "./code.md";
+import UsageCode from "@/data/device-fingerprint-code.md";
+
+export const prerender = true;
 ---
 
 <BaseLayout
@@ -602,8 +604,9 @@ import UsageCode from "./code.md";
                     <p class="text-sm mb-4 text-gh-muted">
                         本 SDK 已开源，您可以直接在项目中引入使用。
                         <a
-                            href="https://github.com/ErpanOmer/erpanomer.github.io/tree/master/src/pages/tools/device-fingerprint/fingerprint-sdk.js"
+                            href="https://github.com/ErpanOmer/erpanomer.github.io/tree/master/src/lib/fingerprint-sdk.js"
                             target="_blank"
+                            rel="noopener noreferrer"
                             class="text-emerald-400 hover:underline"
                             >查看 GitHub 源码仓库</a
                         >
