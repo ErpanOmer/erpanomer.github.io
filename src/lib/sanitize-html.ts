@@ -22,8 +22,6 @@ const BLOCK_STRIP_TAGS = [
     'meta',
     'link',
     'base',
-    'svg',
-    'math',
 ];
 
 const BLOCK_STRIP_RE = new RegExp(
@@ -79,8 +77,8 @@ export function sanitizeHtml(input: string): string {
             const attrName = match[1].toLowerCase();
             const attrValue = match[2] ?? match[3] ?? match[4] ?? '';
 
-            // Strip all event handlers (onclick, onerror, onload, etc.) and srcdoc
-            if (attrName.startsWith('on') || attrName === 'srcdoc' || attrName === 'style') {
+            // Strip inline event handlers (onclick, onerror, onload, etc.) and srcdoc; preserve style for syntax highlighting
+            if (attrName.startsWith('on') || attrName === 'srcdoc') {
                 continue;
             }
 

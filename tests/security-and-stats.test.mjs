@@ -248,6 +248,19 @@ test('requireAdmin enforces secret token, fails closed in prod, and supports loc
     assert.equal(await requireAdmin(localReq('dev-website-admin-token'), {}), null);
 });
 
+test('sanitizeHtml and renderAndSanitizePostHtml preserve D1 Shiki/hljs inline code highlighting styles', () => {
+    const sample =
+        '<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="typescript"><code><span class="line"><span class="hljs-comment" style="color:#8b949e;font-style:italic">// comment</span></span>\n<span class="line"><span class="hljs-keyword" style="color:#ff7b72">const</span> x = 1;</span></code></pre>';
+
+    for (const output of [sanitizeHtml(sample), renderAndSanitizePostHtml(sample, null)]) {
+        assert.ok(output.includes('class="astro-code github-dark"'));
+        assert.ok(output.includes('data-language="typescript"'));
+        assert.ok(output.includes('style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;"'));
+        assert.ok(output.includes('style="color:#8b949e;font-style:italic"'));
+        assert.ok(output.includes('style="color:#ff7b72"'));
+    }
+});
+
 test('proxyRequest clones immutable headers on Cache API hits so Astro can safely mutate headers', async () => {
     const target = { name: 'leetcode', origin: 'https://leetcode-3d8.pages.dev' };
     const cachedBody = 'console.log("cached");';

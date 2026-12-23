@@ -504,6 +504,64 @@ const jsonLd = {
                     closeLightbox();
                 }
             });
+
+            // Code block copy button (applies to both D1 and static Markdown posts)
+            const copyTextFallback = (text) => {
+                const textarea = document.createElement("textarea");
+                textarea.value = text;
+                textarea.setAttribute("readonly", "");
+                textarea.style.position = "fixed";
+                textarea.style.opacity = "0";
+                document.body.appendChild(textarea);
+                textarea.select();
+                try {
+                    document.execCommand("copy");
+                } finally {
+                    document.body.removeChild(textarea);
+                }
+            };
+
+            document.querySelectorAll(".prose-blog pre").forEach((pre) => {
+                if (pre.parentElement && pre.parentElement.classList.contains("code-block-wrap")) {
+                    return;
+                }
+
+                const wrapper = document.createElement("div");
+                wrapper.className = "code-block-wrap";
+                pre.parentNode.insertBefore(wrapper, pre);
+                wrapper.appendChild(pre);
+
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "code-copy-btn";
+                btn.setAttribute("aria-label", "复制代码");
+                btn.textContent = "复制";
+
+                let resetTimer;
+                btn.addEventListener("click", async () => {
+                    const codeEl = pre.querySelector("code");
+                    const text = (codeEl || pre).textContent || "";
+                    try {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            await navigator.clipboard.writeText(text);
+                        } else {
+                            copyTextFallback(text);
+                        }
+                    } catch {
+                        copyTextFallback(text);
+                    }
+
+                    btn.textContent = "已复制";
+                    btn.dataset.copied = "true";
+                    clearTimeout(resetTimer);
+                    resetTimer = setTimeout(() => {
+                        btn.textContent = "复制";
+                        delete btn.dataset.copied;
+                    }, 1800);
+                });
+
+                wrapper.appendChild(btn);
+            });
         });
     </script>
 </BaseLayout>
