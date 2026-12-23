@@ -423,58 +423,72 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
         transition: transform 80ms linear;
     }
 
-    /* Previous / Next article pager — unified editorial split strip */
+    /* Previous / Next article pager — minimalist editorial hairlines */
     .post-pager {
-        @apply mt-10 grid grid-cols-1 sm:grid-cols-2 rounded-xl border border-gh-border bg-[#12171f] overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-gh-border/80;
+        @apply mt-12 border-y border-gh-border/70 grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gh-border/50;
     }
 
     .post-pager-single {
         @apply sm:grid-cols-1;
     }
 
-    .post-pager-item {
-        @apply flex items-center gap-3.5 px-4 py-3.5 sm:px-5 sm:py-4 min-w-0 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400/70;
+    .post-pager-link {
+        @apply flex flex-col gap-2 py-5 sm:py-6 min-w-0 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/70 focus-visible:rounded-md;
     }
 
-    .post-pager-arrow {
-        @apply w-8 h-8 rounded-lg border border-gh-border/80 bg-[#0d1117]/80 flex items-center justify-center shrink-0 text-gh-muted transition-all duration-200;
+    .post-pager:not(.post-pager-single) .post-pager-prev {
+        @apply sm:pr-7;
     }
 
-    .post-pager-item:hover .post-pager-arrow {
-        @apply border-indigo-400/40 bg-indigo-500/10 text-indigo-300;
-    }
-
-    .post-pager-body {
-        @apply min-w-0 flex-1 flex flex-col gap-1;
-    }
-
-    .post-pager-meta {
-        @apply flex items-center gap-1.5 text-xs leading-none;
+    .post-pager:not(.post-pager-single) .post-pager-next {
+        @apply sm:pl-7;
     }
 
     .post-pager-kicker {
-        @apply font-medium text-gh-muted transition-colors;
+        @apply inline-flex items-center gap-1.5 text-xs font-medium text-gh-muted transition-colors;
     }
 
-    .post-pager-item:hover .post-pager-kicker {
-        @apply text-indigo-300;
-    }
-
-    .post-pager-dot {
-        @apply text-gray-600;
-    }
-
-    .post-pager-date {
-        @apply font-mono text-[11px] text-gray-500 tabular-nums;
+    .post-pager-link:hover .post-pager-kicker {
+        @apply text-indigo-400;
     }
 
     .post-pager-title {
-        @apply text-sm font-medium text-[#e6edf3] leading-[1.55] line-clamp-2 transition-colors;
-        text-wrap: balance;
+        @apply text-[15px] font-medium text-[#e6edf3] leading-[1.6] line-clamp-2 transition-colors;
+        text-wrap: pretty;
     }
 
-    .post-pager-item:hover .post-pager-title {
+    .post-pager-link:hover .post-pager-title {
         @apply text-white;
+    }
+
+    /* Full-width Giscus widget across mobile & desktop; isolate so iframe stays beneath floating tools */
+    .giscus-wrapper {
+        position: relative;
+        z-index: 0;
+        isolation: isolate;
+    }
+
+    .giscus-wrapper,
+    .giscus,
+    .giscus-frame {
+        display: block;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0;
+        border: 0;
+    }
+
+    .giscus,
+    .giscus-frame {
+        min-height: 150px;
+    }
+
+    /* Mobile horizontal scroll safety for Markdown tables */
+    .prose-blog table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
     }
 
     /* Heading deep-link anchor */
