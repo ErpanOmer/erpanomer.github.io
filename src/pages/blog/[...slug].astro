@@ -9,8 +9,8 @@ import { getCatalog, catalogCacheContext } from "@/lib/blog-catalog";
 import { getSiteViewCount } from "@/lib/site-stats";
 import {
     extractHeadingsAndInjectIds,
-    renderAndSanitizePostHtml,
-} from "@/lib/sanitize-html";
+    renderPostHtml,
+} from "@/lib/post-html";
 import {
     formatPostDate,
     getDbPostBySlug,
@@ -134,15 +134,15 @@ if (postEntry) {
     remarkPluginFrontmatter = rendered.remarkPluginFrontmatter || {};
     headings = rendered.headings || [];
 } else if (dbPost) {
-    // D1-only post — sanitize HTML or render Markdown safely
-    const sanitizedHtml = renderAndSanitizePostHtml(dbPost.htmlContent, dbPost.content);
+    // D1-only post — render html_content verbatim or compile Markdown fallback
+    const rawHtml = renderPostHtml(dbPost.htmlContent, dbPost.content);
 
     // Calculate reading time from plain text
-    const textContent = sanitizedHtml.replace(/<[^>]*>?/gm, '');
+    const textContent = rawHtml.replace(/<[^>]*>?/gm, '');
     remarkPluginFrontmatter.minutesRead = getReadingTime(textContent).text;
 
     // Extract headings and inject deterministic Unicode-safe IDs
-    const extracted = extractHeadingsAndInjectIds(sanitizedHtml);
+    const extracted = extractHeadingsAndInjectIds(rawHtml);
     htmlContentForDbOnly = extracted.html;
     headings = extracted.headings;
 }

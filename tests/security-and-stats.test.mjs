@@ -10,7 +10,7 @@ async function loadModules() {
             resolveDir: process.cwd(),
             sourcefile: 'test-entry.ts',
             contents: `
-                export { sanitizeHtml, renderAndSanitizePostHtml, extractHeadingsAndInjectIds } from './src/lib/sanitize-html.ts';
+                export { renderPostHtml, extractHeadingsAndInjectIds } from './src/lib/post-html.ts';
                 export { getSiteViewCount, recordSiteVisit, isSameOriginRequest } from './src/lib/site-stats.ts';
                 export { proxyRequest, resetProxyRateLimitStore } from './src/utils/proxy.ts';
                 export { requireAdmin } from './src/lib/admin-auth.ts';
@@ -30,8 +30,7 @@ async function loadModules() {
 
 const mods = await loadModules();
 const {
-    sanitizeHtml,
-    renderAndSanitizePostHtml,
+    renderPostHtml,
     extractHeadingsAndInjectIds,
     getSiteViewCount,
     recordSiteVisit,
@@ -76,28 +75,19 @@ function createD1Adapter(sqlite) {
     };
 }
 
-test('sanitizeHtml strips XSS vectors and renderAndSanitizePostHtml safely compiles Markdown fallback', () => {
-    const dirty = [
-        '<h2>安全测试</h2>',
-        '<script>alert("xss")</script>',
-        '<img src="https://example.com/a.png" onerror="alert(1)" alt="ok">',
-        '<a href="javascript:alert(1)">bad</a>',
-        '<a href="https://example.com" target="_blank">good</a>',
-        '<iframe src="https://evil.com"></iframe>',
+test('renderPostHtml returns D1 html_content verbatim and compiles Markdown fallback', () => {
+    const trustedHtml = [
+        '<h2>原样渲染</h2>',
+        '<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" disabled> 任务项</li></ul>',
+        '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" /></svg>',
+        '<iframe src="https://example.com/embed"></iframe>',
     ].join('');
 
-    const clean = sanitizeHtml(dirty);
-    assert.ok(!clean.includes('<script'));
-    assert.ok(!clean.includes('onerror='));
-    assert.ok(!clean.includes('javascript:'));
-    assert.ok(!clean.includes('<iframe'));
-    assert.ok(clean.includes('<h2>安全测试</h2>'));
-    assert.ok(clean.includes('rel="noopener noreferrer"'));
+    assert.equal(renderPostHtml(trustedHtml, null), trustedHtml);
 
-    const mdHtml = renderAndSanitizePostHtml('', '# 中文标题\n\n**加粗** <script>evil()</script>');
+    const mdHtml = renderPostHtml('', '# 中文标题\n\n**加粗**');
     assert.ok(mdHtml.includes('<h1>中文标题</h1>'));
     assert.ok(mdHtml.includes('<strong>加粗</strong>'));
-    assert.ok(!mdHtml.includes('<script'));
 });
 
 test('extractHeadingsAndInjectIds produces deterministic CJK slugs and deduplicates repeats', () => {
@@ -248,17 +238,11 @@ test('requireAdmin enforces secret token, fails closed in prod, and supports loc
     assert.equal(await requireAdmin(localReq('dev-website-admin-token'), {}), null);
 });
 
-test('sanitizeHtml and renderAndSanitizePostHtml preserve D1 Shiki/hljs inline code highlighting styles', () => {
+test('renderPostHtml preserves D1 Shiki/hljs inline code highlighting styles verbatim', () => {
     const sample =
         '<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="typescript"><code><span class="line"><span class="hljs-comment" style="color:#8b949e;font-style:italic">// comment</span></span>\n<span class="line"><span class="hljs-keyword" style="color:#ff7b72">const</span> x = 1;</span></code></pre>';
 
-    for (const output of [sanitizeHtml(sample), renderAndSanitizePostHtml(sample, null)]) {
-        assert.ok(output.includes('class="astro-code github-dark"'));
-        assert.ok(output.includes('data-language="typescript"'));
-        assert.ok(output.includes('style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;"'));
-        assert.ok(output.includes('style="color:#8b949e;font-style:italic"'));
-        assert.ok(output.includes('style="color:#ff7b72"'));
-    }
+    assert.equal(renderPostHtml(sample, null), sample);
 });
 
 test('proxyRequest clones immutable headers on Cache API hits so Astro can safely mutate headers', async () => {
