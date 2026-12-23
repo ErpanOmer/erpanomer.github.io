@@ -325,34 +325,78 @@ const jsonLd = {
 
             {
                 (adjacentPosts.prev || adjacentPosts.next) && (
-                    <nav class="post-pager" aria-label="上下篇导航">
-                        {adjacentPosts.prev ? (
+                    <nav
+                        class:list={[
+                            "post-pager",
+                            !(adjacentPosts.prev && adjacentPosts.next) && "post-pager-single",
+                        ]}
+                        aria-label="上下篇导航"
+                    >
+                        {adjacentPosts.prev && (
                             <a
                                 href={`/blog/${encodeURIComponent(adjacentPosts.prev.slug)}`}
-                                class="post-pager-card"
+                                class="post-pager-item post-pager-prev group"
                                 data-post-prev
                                 rel="prev"
                             >
-                                <span class="post-pager-label">← 上一篇</span>
-                                <span class="post-pager-title">{adjacentPosts.prev.title}</span>
-                                <span class="post-pager-date">
-                                    {formatPostDate(parsePostDate(adjacentPosts.prev.pubDate), "sv-SE")}
+                                <span class="post-pager-arrow" aria-hidden="true">
+                                    <svg
+                                        class="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                    >
+                                        <path
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            d="M15 19l-7-7 7-7"
+                                        />
+                                    </svg>
+                                </span>
+                                <span class="post-pager-body">
+                                    <span class="post-pager-meta">
+                                        <span class="post-pager-kicker">上一篇</span>
+                                        <span class="post-pager-dot" aria-hidden="true">·</span>
+                                        <time class="post-pager-date">
+                                            {formatPostDate(parsePostDate(adjacentPosts.prev.pubDate), "sv-SE")}
+                                        </time>
+                                    </span>
+                                    <span class="post-pager-title">{adjacentPosts.prev.title}</span>
                                 </span>
                             </a>
-                        ) : (
-                            <div class="hidden sm:block" aria-hidden="true" />
                         )}
                         {adjacentPosts.next && (
                             <a
                                 href={`/blog/${encodeURIComponent(adjacentPosts.next.slug)}`}
-                                class="post-pager-card post-pager-card-next"
+                                class="post-pager-item post-pager-next group"
                                 data-post-next
                                 rel="next"
                             >
-                                <span class="post-pager-label">下一篇 →</span>
-                                <span class="post-pager-title">{adjacentPosts.next.title}</span>
-                                <span class="post-pager-date">
-                                    {formatPostDate(parsePostDate(adjacentPosts.next.pubDate), "sv-SE")}
+                                <span class="post-pager-body">
+                                    <span class="post-pager-meta">
+                                        <span class="post-pager-kicker">下一篇</span>
+                                        <span class="post-pager-dot" aria-hidden="true">·</span>
+                                        <time class="post-pager-date">
+                                            {formatPostDate(parsePostDate(adjacentPosts.next.pubDate), "sv-SE")}
+                                        </time>
+                                    </span>
+                                    <span class="post-pager-title">{adjacentPosts.next.title}</span>
+                                </span>
+                                <span class="post-pager-arrow" aria-hidden="true">
+                                    <svg
+                                        class="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                    >
+                                        <path
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            d="M9 5l7 7-7 7"
+                                        />
+                                    </svg>
                                 </span>
                             </a>
                         )}

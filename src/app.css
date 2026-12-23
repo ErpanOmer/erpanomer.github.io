@@ -422,29 +422,58 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
         transition: transform 80ms linear;
     }
 
-    /* Previous / Next article pager */
+    /* Previous / Next article pager — unified editorial split strip */
     .post-pager {
-        @apply mt-12 pt-8 border-t border-gh-border/70 grid grid-cols-1 sm:grid-cols-2 gap-4;
+        @apply mt-10 grid grid-cols-1 sm:grid-cols-2 rounded-xl border border-gh-border bg-[#12171f] overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-gh-border/80;
     }
 
-    .post-pager-card {
-        @apply flex flex-col gap-1.5 rounded-xl border border-gh-border bg-[#12171f] p-4 sm:p-5 transition-colors hover:border-indigo-400/45 hover:bg-gh-surface;
+    .post-pager-single {
+        @apply sm:grid-cols-1;
     }
 
-    .post-pager-card-next {
-        @apply sm:text-right sm:items-end;
+    .post-pager-item {
+        @apply flex items-center gap-3.5 px-4 py-3.5 sm:px-5 sm:py-4 min-w-0 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400/70;
     }
 
-    .post-pager-label {
-        @apply text-xs font-medium text-indigo-400;
+    .post-pager-arrow {
+        @apply w-8 h-8 rounded-lg border border-gh-border/80 bg-[#0d1117]/80 flex items-center justify-center shrink-0 text-gh-muted transition-all duration-200;
     }
 
-    .post-pager-title {
-        @apply text-sm sm:text-base font-semibold text-[#e6edf3] leading-snug line-clamp-2;
+    .post-pager-item:hover .post-pager-arrow {
+        @apply border-indigo-400/40 bg-indigo-500/10 text-indigo-300;
+    }
+
+    .post-pager-body {
+        @apply min-w-0 flex-1 flex flex-col gap-1;
+    }
+
+    .post-pager-meta {
+        @apply flex items-center gap-1.5 text-xs leading-none;
+    }
+
+    .post-pager-kicker {
+        @apply font-medium text-gh-muted transition-colors;
+    }
+
+    .post-pager-item:hover .post-pager-kicker {
+        @apply text-indigo-300;
+    }
+
+    .post-pager-dot {
+        @apply text-gray-600;
     }
 
     .post-pager-date {
-        @apply text-xs font-mono text-gh-muted tabular-nums mt-auto pt-1;
+        @apply font-mono text-[11px] text-gray-500 tabular-nums;
+    }
+
+    .post-pager-title {
+        @apply text-sm font-medium text-[#e6edf3] leading-[1.55] line-clamp-2 transition-colors;
+        text-wrap: balance;
+    }
+
+    .post-pager-item:hover .post-pager-title {
+        @apply text-white;
     }
 
     /* Heading deep-link anchor */
