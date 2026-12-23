@@ -301,11 +301,11 @@ const jsonLd = {
             <!-- Cover Image -->
             {
                 cover && (
-                    <div class="mb-6 md:mb-12 rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10">
+                    <div class="mb-6 md:mb-12 rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10" data-lightbox-cover>
                         <img
                             src={cover}
                             alt={title}
-                            class="w-full object-cover"
+                            class="w-full object-cover cursor-zoom-in"
                             loading="eager"
                         />
                     </div>
@@ -474,7 +474,10 @@ const jsonLd = {
     <!-- Lightbox UI -->
     <div
         id="lightbox"
-        class="fixed inset-0 z-50 hidden bg-black/90 backdrop-blur-sm transition-opacity duration-300 opacity-0"
+        role="dialog"
+        aria-modal="true"
+        aria-label="图片预览"
+        class="fixed inset-0 z-[70] hidden bg-black/90 backdrop-blur-sm transition-opacity duration-300 opacity-0"
         style="will-change: opacity;"
     >
         <div class="absolute top-4 right-4 z-50">
@@ -535,8 +538,8 @@ const jsonLd = {
     </style>
 
     <script is:inline>
-        // Lightbox Logic
-        document.addEventListener("DOMContentLoaded", () => {
+        // Blog detail enhancements (runs immediately if DOM is already ready)
+        const initBlogDetail = () => {
             const lightbox = document.getElementById("lightbox");
             const lightboxImg = document.getElementById("lightbox-img");
             const closeBtn = document.getElementById("lightbox-close");
@@ -544,18 +547,19 @@ const jsonLd = {
             let isOpen = false;
 
             const openLightbox = (src) => {
+                if (!lightbox || !lightboxImg || !src) return;
                 lightboxImg.src = src;
                 lightbox.classList.remove("hidden");
-                // Trigger reflow
                 void lightbox.offsetWidth;
                 lightbox.classList.remove("opacity-0");
                 lightboxImg.classList.remove("scale-95");
                 lightboxImg.classList.add("scale-100");
-                body.style.overflow = "hidden"; // Prevent scrolling
+                body.style.overflow = "hidden";
                 isOpen = true;
             };
 
             const closeLightbox = () => {
+                if (!lightbox || !lightboxImg) return;
                 lightbox.classList.add("opacity-0");
                 lightboxImg.classList.remove("scale-100");
                 lightboxImg.classList.add("scale-95");
@@ -567,26 +571,25 @@ const jsonLd = {
                 }, 300);
             };
 
-            // Optimization: Event Delegation
-            const contentContainer = document.querySelector(".prose-blog");
-            if (contentContainer) {
-                contentContainer.addEventListener("click", (e) => {
+            // Event delegation for both article body images and cover image
+            document.querySelectorAll(".prose-blog, [data-lightbox-cover]").forEach((container) => {
+                container.addEventListener("click", (e) => {
                     const target = e.target;
-                    if (target.tagName === "IMG") {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openLightbox(target.src);
-                    }
+                    const img = target instanceof Element ? target.closest("img") : null;
+                    if (!img || !img.src) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openLightbox(img.src);
                 });
-            }
+            });
 
             // Close listeners
-            closeBtn.addEventListener("click", closeLightbox);
+            closeBtn?.addEventListener("click", closeLightbox);
 
-            lightbox.addEventListener("click", (e) => {
+            lightbox?.addEventListener("click", (e) => {
                 if (
                     e.target === lightbox ||
-                    e.target.parentElement === lightbox
+                    (e.target instanceof Element && e.target.parentElement === lightbox)
                 ) {
                     closeLightbox();
                 }
@@ -783,9 +786,18 @@ const jsonLd = {
                     if (nextLink) location.href = nextLink.href;
                 } else if (e.key === "c" || e.key === "C") {
                     const comments = document.getElementById("comments") || document.querySelector(".giscus");
-                    if (comments) comments.scrollIntoView({ behavior: "smooth", block: "start" });
+                    if (comments) {
+                        const top = comments.getBoundingClientRect().top + window.scrollY - 88;
+                        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+                    }
                 }
             });
-        });
+        };
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initBlogDetail, { once: true });
+        } else {
+            initBlogDetail();
+        }
     </script>
 </BaseLayout>

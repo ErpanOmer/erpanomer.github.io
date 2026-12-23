@@ -354,6 +354,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
     .prose-blog .code-block-wrap > pre {
         margin-top: 0 !important;
         margin-bottom: 0 !important;
+        padding-top: 2.75rem !important;
     }
 
     .prose-blog .code-block-actions {
@@ -482,12 +483,43 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
     }
 
     .prose-blog .heading-anchor {
-        margin-left: 0.45rem;
+        display: inline-block;
+        padding-inline: 0.2rem;
+        margin-left: 0.35rem;
         color: #6e7681;
         font-weight: 400;
         text-decoration: none !important;
         opacity: 0;
         transition: opacity 0.15s ease, color 0.15s ease;
+    }
+
+    /* GFM Task Lists: suppress duplicate disc bullets next to checkboxes */
+    .prose-blog ul.contains-task-list {
+        list-style: none;
+        padding-left: 0.25rem;
+    }
+
+    .prose-blog li.task-list-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        padding-left: 0;
+    }
+
+    .prose-blog li.task-list-item > input[type="checkbox"] {
+        margin-top: 0.35rem;
+        accent-color: #818cf8;
+        flex-shrink: 0;
+    }
+
+    /* Keep mobile floating tools clear of the fixed bottom BlogStats bar on article pages */
+    @media (max-width: 1023px) {
+        body:has(blog-stats) #floating-tools {
+            bottom: 5rem;
+        }
+        body:has(blog-stats) {
+            padding-bottom: 4.5rem;
+        }
     }
 
     .prose-blog :is(h2, h3)[id]:hover .heading-anchor,
@@ -502,27 +534,6 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
 
     .prose-blog .heading-anchor[data-copied="true"] {
         color: #34d399;
-    }
-
-    /* Subtle highlight for restored card when returning from article detail */
-    @keyframes restoredCardPulse {
-        0% {
-            background-color: rgba(99, 102, 241, 0.14);
-            box-shadow: inset 3px 0 0 #818cf8;
-        }
-        75% {
-            background-color: rgba(99, 102, 241, 0.06);
-            box-shadow: inset 3px 0 0 rgba(129, 140, 248, 0.55);
-        }
-        100% {
-            background-color: transparent;
-            box-shadow: inset 3px 0 0 transparent;
-        }
-    }
-
-    .post-row.is-restored-card {
-        border-radius: 8px;
-        animation: restoredCardPulse 1.8s ease-out;
     }
 
     .blog-description-clamp {

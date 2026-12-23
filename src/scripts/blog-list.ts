@@ -188,17 +188,6 @@ function initCatalog() {
         return Math.max(0, Math.round(state.scrollY));
     };
 
-    const highlightRestoredCard = (slug: string) => {
-        const card = findCardBySlug(slug);
-        if (!card) return;
-        card.classList.remove('is-restored-card');
-        void card.offsetWidth;
-        card.classList.add('is-restored-card');
-        window.setTimeout(() => {
-            card.classList.remove('is-restored-card');
-        }, 1800);
-    };
-
     const instantScrollTo = (top: number) => {
         const html = document.documentElement;
         const prevBehavior = html.style.scrollBehavior;
@@ -308,7 +297,6 @@ function initCatalog() {
         if (Math.abs(window.scrollY - targetY) > 60) {
             instantScrollTo(targetY);
         }
-        highlightRestoredCard(cached.clickedSlug);
     });
 
     document.documentElement.classList.add('catalog-enhanced');
@@ -342,7 +330,6 @@ function initCatalog() {
                 if (Math.abs(window.scrollY - refinedY) > 4) {
                     instantScrollTo(refinedY);
                 }
-                highlightRestoredCard(cached.clickedSlug);
                 startInfiniteScroll();
             });
         });
