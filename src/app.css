@@ -356,11 +356,31 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
         margin-bottom: 0 !important;
     }
 
-    .prose-blog .code-copy-btn {
+    .prose-blog .code-block-actions {
         position: absolute;
         top: 0.625rem;
         right: 0.625rem;
         z-index: 10;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+    }
+
+    .prose-blog .code-lang-badge {
+        border: 1px solid rgba(48, 54, 61, 0.7);
+        background: rgba(13, 17, 23, 0.78);
+        color: #7d8590;
+        font-family: var(--font-mono);
+        font-size: 0.6875rem;
+        line-height: 1.25;
+        letter-spacing: 0.04em;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.375rem;
+        backdrop-filter: blur(4px);
+        user-select: none;
+    }
+
+    .prose-blog .code-copy-btn {
         border: 1px solid rgba(48, 54, 61, 0.9);
         background: rgba(22, 27, 34, 0.88);
         color: #8b949e;
@@ -369,7 +389,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
         padding: 0.25rem 0.625rem;
         border-radius: 0.375rem;
         backdrop-filter: blur(4px);
-        opacity: 0.75;
+        opacity: 0.78;
         cursor: pointer;
         transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
     }
@@ -385,6 +405,95 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
         color: #34d399;
         border-color: rgba(52, 211, 153, 0.45);
         background: rgba(16, 185, 129, 0.12);
+    }
+
+    /* Reading progress bar */
+    .reading-progress-bar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        z-index: 60;
+        pointer-events: none;
+        transform-origin: left center;
+        transform: scaleX(0);
+        background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 55%, #a5b4fc 100%);
+        transition: transform 80ms linear;
+    }
+
+    /* Previous / Next article pager */
+    .post-pager {
+        @apply mt-12 pt-8 border-t border-gh-border/70 grid grid-cols-1 sm:grid-cols-2 gap-4;
+    }
+
+    .post-pager-card {
+        @apply flex flex-col gap-1.5 rounded-xl border border-gh-border bg-[#12171f] p-4 sm:p-5 transition-colors hover:border-indigo-400/45 hover:bg-gh-surface;
+    }
+
+    .post-pager-card-next {
+        @apply sm:text-right sm:items-end;
+    }
+
+    .post-pager-label {
+        @apply text-xs font-medium text-indigo-400;
+    }
+
+    .post-pager-title {
+        @apply text-sm sm:text-base font-semibold text-[#e6edf3] leading-snug line-clamp-2;
+    }
+
+    .post-pager-date {
+        @apply text-xs font-mono text-gh-muted tabular-nums mt-auto pt-1;
+    }
+
+    /* Heading deep-link anchor */
+    .prose-blog :is(h2, h3)[id] {
+        position: relative;
+    }
+
+    .prose-blog .heading-anchor {
+        margin-left: 0.45rem;
+        color: #6e7681;
+        font-weight: 400;
+        text-decoration: none !important;
+        opacity: 0;
+        transition: opacity 0.15s ease, color 0.15s ease;
+    }
+
+    .prose-blog :is(h2, h3)[id]:hover .heading-anchor,
+    .prose-blog .heading-anchor:focus-visible,
+    .prose-blog .heading-anchor[data-copied="true"] {
+        opacity: 1;
+    }
+
+    .prose-blog .heading-anchor:hover {
+        color: #a5b4fc;
+    }
+
+    .prose-blog .heading-anchor[data-copied="true"] {
+        color: #34d399;
+    }
+
+    /* Subtle highlight for restored card when returning from article detail */
+    @keyframes restoredCardPulse {
+        0% {
+            background-color: rgba(99, 102, 241, 0.14);
+            box-shadow: inset 3px 0 0 #818cf8;
+        }
+        75% {
+            background-color: rgba(99, 102, 241, 0.06);
+            box-shadow: inset 3px 0 0 rgba(129, 140, 248, 0.55);
+        }
+        100% {
+            background-color: transparent;
+            box-shadow: inset 3px 0 0 transparent;
+        }
+    }
+
+    .post-row.is-restored-card {
+        border-radius: 8px;
+        animation: restoredCardPulse 1.8s ease-out;
     }
 
     .blog-description-clamp {

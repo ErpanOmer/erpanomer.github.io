@@ -33,8 +33,8 @@ const hasInitialLikes = typeof initialLikes === "number" && Number.isFinite(init
             type="button"
             class="like-button group relative flex items-center justify-center rounded-full bg-white/5 border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 transition-all duration-300 active:scale-95 touch-manipulation"
             class:list={[vertical ? "w-12 h-12" : "w-10 h-10"]}
-            title="Like this post"
-            aria-label="Like this post"
+            title="点赞文章"
+            aria-label="点赞文章"
         >
             <div
                 class="absolute inset-0 rounded-full ring-0 ring-red-500/0 group-active:ring-4 group-active:ring-red-500/20 transition-all"
@@ -75,7 +75,7 @@ const hasInitialLikes = typeof initialLikes === "number" && Number.isFinite(init
         <div
             class="flex items-center justify-center rounded-full bg-white/5 border border-white/5 text-gray-400 cursor-default"
             class:list={[vertical ? "w-12 h-12" : "w-10 h-10"]}
-            title="Total Views"
+            title="阅读量"
         >
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -99,18 +99,41 @@ const hasInitialLikes = typeof initialLikes === "number" && Number.isFinite(init
         >{hasInitialViews ? initialViews.toLocaleString("zh-CN") : ""}</span>
     </div>
 
+    <!-- Comment -->
+    <button
+        type="button"
+        class="comment-button group relative flex items-center justify-center rounded-full bg-white/5 border border-white/5 hover:border-indigo-500/30 hover:bg-indigo-500/10 transition-all duration-300 active:scale-95 touch-manipulation"
+        class:list={[vertical ? "w-12 h-12" : "w-10 h-10"]}
+        title="跳转到评论区"
+        aria-label="跳转到评论区"
+    >
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="text-gray-400 group-hover:text-indigo-400 transition-colors duration-300"
+            ><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg
+        >
+    </button>
+
     <!-- Share -->
     <button
         type="button"
         class="share-button group relative flex items-center justify-center rounded-full bg-white/5 border border-white/5 hover:border-indigo-500/30 hover:bg-indigo-500/10 transition-all duration-300 active:scale-95 touch-manipulation"
         class:list={[vertical ? "w-12 h-12" : "w-10 h-10"]}
-        title="Share this post"
-        aria-label="Share this post"
+        title="复制文章链接"
+        aria-label="复制文章链接"
     >
         <div
-            class="share-tooltip absolute -top-8 left-1/2 -translate-x-1/2 bg-black/80 text-white text-[10px] py-1 px-2 rounded opacity-0 pointer-events-none transition-opacity duration-300"
+            class="share-tooltip absolute -top-8 left-1/2 -translate-x-1/2 bg-black/80 text-white text-[10px] py-1 px-2 rounded opacity-0 pointer-events-none transition-opacity duration-300 whitespace-nowrap"
         >
-            Copied!
+            已复制
         </div>
 
         <!-- Default Icon -->
@@ -321,10 +344,18 @@ const hasInitialLikes = typeof initialLikes === "number" && Number.isFinite(init
 
         initInteractive() {
             const likeBtn = this.querySelector(".like-button") as HTMLButtonElement | null;
+            const commentBtn = this.querySelector(".comment-button");
             const shareBtn = this.querySelector(".share-button");
             const shareIcon = this.querySelector(".share-icon");
             const checkIcon = this.querySelector(".check-icon");
             const tooltip = this.querySelector(".share-tooltip");
+
+            commentBtn?.addEventListener("click", () => {
+                const target = document.getElementById("comments") || document.querySelector(".giscus");
+                if (target) {
+                    target.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+            });
 
             likeBtn?.addEventListener(
                 "click",

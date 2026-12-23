@@ -161,5 +161,37 @@ const websiteJsonLd = JSON.stringify({
     </main>
     <Footer viewCount={viewCount} />
     <BackToTop />
+    <script is:inline>
+      (() => {
+        const KEY = "erpanomer:blog-list-state:v2";
+        const normalize = (p) => (p || "/").replace(/\/+$/, "") || "/";
+        const isBlog = (p) => {
+          const n = normalize(p);
+          return n === "/blog" || n.startsWith("/blog/");
+        };
+        try {
+          if (!isBlog(location.pathname)) {
+            sessionStorage.removeItem(KEY);
+          }
+        } catch {}
+        document.addEventListener(
+          "click",
+          (e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            const target = e.target;
+            if (!(target instanceof Element)) return;
+            const anchor = target.closest("header a[href], footer a[href]");
+            if (!anchor) return;
+            try {
+              const url = new URL(anchor.getAttribute("href") || "", location.origin);
+              if (url.origin === location.origin && normalize(url.pathname) === "/blog" && !url.search) {
+                sessionStorage.removeItem(KEY);
+              }
+            } catch {}
+          },
+          true,
+        );
+      })();
+    </script>
   </body>
 </html>

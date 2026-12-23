@@ -5,7 +5,7 @@ import getReadingTime from "reading-time";
 import Giscus from "@/components/Giscus.astro";
 
 import { syncPost } from "@/lib/db";
-import { getCatalog, catalogCacheContext } from "@/lib/blog-catalog";
+import { getCatalog, getAdjacentPosts, catalogCacheContext } from "@/lib/blog-catalog";
 import { getSiteViewCount } from "@/lib/site-stats";
 import {
     extractHeadingsAndInjectIds,
@@ -37,11 +37,12 @@ const catalogCache = catalogCacheContext(Astro.url);
 // --------------------------------------------------------
 // 2. Fetch Post Data, Cached Sidebars & Site Visits in Parallel
 // --------------------------------------------------------
-const [dbPostResult, recentCatalogResult, popularCatalogResult, siteVisitsResult] =
+const [dbPostResult, recentCatalogResult, popularCatalogResult, adjacentPostsResult, siteVisitsResult] =
     await Promise.allSettled([
         db ? getDbPostBySlug(db, slug, true, true) : Promise.resolve(null),
         getCatalog(db, { q: "", tag: "", sort: "latest", includeMeta: false }, 4, catalogCache),
         getCatalog(db, { q: "", tag: "", sort: "views", includeMeta: false }, 4, catalogCache),
+        getAdjacentPosts(db, slug, catalogCache),
         getSiteViewCount(db, catalogCache),
     ]);
 
@@ -54,8 +55,13 @@ if (recentCatalogResult.status === "rejected") {
 if (popularCatalogResult.status === "rejected") {
     console.error("Failed to fetch popular posts for sidebar:", popularCatalogResult.reason);
 }
+if (adjacentPostsResult.status === "rejected") {
+    console.error("Failed to fetch adjacent posts:", adjacentPostsResult.reason);
+}
 
 const dbPostRow: any = dbPostResult.status === "fulfilled" ? dbPostResult.value : null;
+const adjacentPosts =
+    adjacentPostsResult.status === "fulfilled" ? adjacentPostsResult.value : { prev: null, next: null };
 const siteVisits = siteVisitsResult.status === "fulfilled" ? siteVisitsResult.value : null;
 
 if (dbPostRow?.deleted_at != null || (dbPostRow?.title?.trim() && dbPostRow.draft !== 0)) {
@@ -187,6 +193,9 @@ const jsonLd = {
         slot="head"
     />
 
+    <!-- Reading Progress Bar -->
+    <div id="reading-progress" class="reading-progress-bar" aria-hidden="true"></div>
+
     <!-- 3-Column Layout Container -->
     <div
         class="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-[60px_1fr_320px] gap-8 lg:gap-12"
@@ -196,8 +205,10 @@ const jsonLd = {
             <div class="sticky top-32 flex flex-col gap-8 items-center">
                 <a
                     href="/blog"
+                    data-blog-back
                     class="flex items-center justify-center w-12 h-12 rounded-full bg-white/5 border border-white/5 text-gray-400 hover:text-white hover:border-white/20 hover:bg-white/10 transition-all duration-300 mb-4 group"
-                    title="Back to Blog"
+                    title="返回文章列表"
+                    aria-label="返回文章列表"
                 >
                     <svg
                         class="w-5 h-5 transform transition-transform"
@@ -226,6 +237,7 @@ const jsonLd = {
             <!-- Mobile Back Link -->
             <a
                 href="/blog"
+                data-blog-back
                 class="lg:hidden inline-flex items-center gap-2 text-sm text-gh-muted hover:text-white mb-8 transition-colors"
             >
                 <svg
@@ -239,7 +251,7 @@ const jsonLd = {
                         stroke-width="2"
                         d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg
                 >
-                <span>Back to Blog</span>
+                <span>返回文章列表</span>
             </a>
 
             <!-- Header -->
@@ -310,6 +322,43 @@ const jsonLd = {
                     <Fragment set:html={htmlContentForDbOnly} />
                 )}
             </div>
+
+            {
+                (adjacentPosts.prev || adjacentPosts.next) && (
+                    <nav class="post-pager" aria-label="上下篇导航">
+                        {adjacentPosts.prev ? (
+                            <a
+                                href={`/blog/${encodeURIComponent(adjacentPosts.prev.slug)}`}
+                                class="post-pager-card"
+                                data-post-prev
+                                rel="prev"
+                            >
+                                <span class="post-pager-label">← 上一篇</span>
+                                <span class="post-pager-title">{adjacentPosts.prev.title}</span>
+                                <span class="post-pager-date">
+                                    {formatPostDate(parsePostDate(adjacentPosts.prev.pubDate), "sv-SE")}
+                                </span>
+                            </a>
+                        ) : (
+                            <div class="hidden sm:block" aria-hidden="true" />
+                        )}
+                        {adjacentPosts.next && (
+                            <a
+                                href={`/blog/${encodeURIComponent(adjacentPosts.next.slug)}`}
+                                class="post-pager-card post-pager-card-next"
+                                data-post-next
+                                rel="next"
+                            >
+                                <span class="post-pager-label">下一篇 →</span>
+                                <span class="post-pager-title">{adjacentPosts.next.title}</span>
+                                <span class="post-pager-date">
+                                    {formatPostDate(parsePostDate(adjacentPosts.next.pubDate), "sv-SE")}
+                                </span>
+                            </a>
+                        )}
+                    </nav>
+                )
+            }
 
             <Giscus />
 
@@ -505,7 +554,7 @@ const jsonLd = {
                 }
             });
 
-            // Code block copy button (applies to both D1 and static Markdown posts)
+            // Code block language badge + copy button (applies to both D1 and static Markdown posts)
             const copyTextFallback = (text) => {
                 const textarea = document.createElement("textarea");
                 textarea.value = text;
@@ -521,6 +570,16 @@ const jsonLd = {
                 }
             };
 
+            const copyText = async (text) => {
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(text);
+                        return;
+                    }
+                } catch {}
+                copyTextFallback(text);
+            };
+
             document.querySelectorAll(".prose-blog pre").forEach((pre) => {
                 if (pre.parentElement && pre.parentElement.classList.contains("code-block-wrap")) {
                     return;
@@ -530,6 +589,17 @@ const jsonLd = {
                 wrapper.className = "code-block-wrap";
                 pre.parentNode.insertBefore(wrapper, pre);
                 wrapper.appendChild(pre);
+
+                const actions = document.createElement("div");
+                actions.className = "code-block-actions";
+
+                const rawLang = (pre.getAttribute("data-language") || "").trim().toLowerCase();
+                if (rawLang && rawLang !== "plaintext" && rawLang !== "text") {
+                    const badge = document.createElement("span");
+                    badge.className = "code-lang-badge";
+                    badge.textContent = rawLang.toUpperCase();
+                    actions.appendChild(badge);
+                }
 
                 const btn = document.createElement("button");
                 btn.type = "button";
@@ -541,15 +611,7 @@ const jsonLd = {
                 btn.addEventListener("click", async () => {
                     const codeEl = pre.querySelector("code");
                     const text = (codeEl || pre).textContent || "";
-                    try {
-                        if (navigator.clipboard && navigator.clipboard.writeText) {
-                            await navigator.clipboard.writeText(text);
-                        } else {
-                            copyTextFallback(text);
-                        }
-                    } catch {
-                        copyTextFallback(text);
-                    }
+                    await copyText(text);
 
                     btn.textContent = "已复制";
                     btn.dataset.copied = "true";
@@ -560,7 +622,125 @@ const jsonLd = {
                     }, 1800);
                 });
 
-                wrapper.appendChild(btn);
+                actions.appendChild(btn);
+                wrapper.appendChild(actions);
+            });
+
+            // Heading deep-link anchors (# copy link)
+            document.querySelectorAll(".prose-blog h2[id], .prose-blog h3[id]").forEach((heading) => {
+                if (heading.querySelector(".heading-anchor")) return;
+                const id = heading.getAttribute("id");
+                if (!id) return;
+                const anchor = document.createElement("a");
+                anchor.className = "heading-anchor";
+                anchor.href = `#${encodeURIComponent(id)}`;
+                anchor.setAttribute("aria-label", "复制章节链接");
+                anchor.textContent = "#";
+                let resetTimer;
+                anchor.addEventListener("click", async (e) => {
+                    e.preventDefault();
+                    const fullUrl = `${location.origin}${location.pathname}#${encodeURIComponent(id)}`;
+                    history.replaceState(null, "", `#${encodeURIComponent(id)}`);
+                    await copyText(fullUrl);
+                    anchor.textContent = "✓";
+                    anchor.dataset.copied = "true";
+                    clearTimeout(resetTimer);
+                    resetTimer = setTimeout(() => {
+                        anchor.textContent = "#";
+                        delete anchor.dataset.copied;
+                    }, 1500);
+                });
+                heading.appendChild(anchor);
+            });
+
+            // Reading progress bar
+            const progressBar = document.getElementById("reading-progress");
+            const articleEl = document.querySelector("article");
+            if (progressBar && articleEl) {
+                let rafId = 0;
+                const updateProgress = () => {
+                    rafId = 0;
+                    const rect = articleEl.getBoundingClientRect();
+                    const total = Math.max(1, articleEl.offsetHeight - window.innerHeight * 0.65);
+                    const scrolled = Math.min(Math.max(0, -rect.top), total);
+                    const ratio = scrolled / total;
+                    progressBar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+                };
+                const onScrollOrResize = () => {
+                    if (!rafId) rafId = requestAnimationFrame(updateProgress);
+                };
+                window.addEventListener("scroll", onScrollOrResize, { passive: true });
+                window.addEventListener("resize", onScrollOrResize, { passive: true });
+                updateProgress();
+            }
+
+            // Wire Back-to-Blog links to restore list filter/sort/search/scroll state
+            const BLOG_STATE_KEY = "erpanomer:blog-list-state:v2";
+            const BLOG_STATE_TTL = 30 * 60 * 1000;
+            const readValidBlogState = () => {
+                try {
+                    const raw = sessionStorage.getItem(BLOG_STATE_KEY);
+                    if (!raw) return null;
+                    const parsed = JSON.parse(raw);
+                    if (
+                        !parsed ||
+                        parsed.fromBlogList !== true ||
+                        typeof parsed.url !== "string" ||
+                        typeof parsed.savedAt !== "number" ||
+                        Date.now() - parsed.savedAt > BLOG_STATE_TTL
+                    ) {
+                        return null;
+                    }
+                    return parsed;
+                } catch {
+                    return null;
+                }
+            };
+            const backLinks = document.querySelectorAll("[data-blog-back]");
+            const savedBlogState = readValidBlogState();
+            if (savedBlogState) {
+                backLinks.forEach((link) => {
+                    link.setAttribute("href", savedBlogState.url);
+                    link.setAttribute("title", "返回刚才的文章列表位置");
+                });
+            }
+            backLinks.forEach((link) => {
+                link.addEventListener("click", (e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    const current = readValidBlogState();
+                    if (!current) return;
+                    try {
+                        sessionStorage.setItem(
+                            BLOG_STATE_KEY,
+                            JSON.stringify({ ...current, restoreOnLoad: true }),
+                        );
+                    } catch {}
+                });
+            });
+
+            // Keyboard shortcuts: [ prev, ] next, c comments
+            document.addEventListener("keydown", (e) => {
+                if (e.ctrlKey || e.metaKey || e.altKey || isOpen) return;
+                const active = document.activeElement;
+                if (
+                    active &&
+                    (active.tagName === "INPUT" ||
+                        active.tagName === "TEXTAREA" ||
+                        active.tagName === "SELECT" ||
+                        active.isContentEditable)
+                ) {
+                    return;
+                }
+                if (e.key === "[") {
+                    const prevLink = document.querySelector("[data-post-prev]");
+                    if (prevLink) location.href = prevLink.href;
+                } else if (e.key === "]") {
+                    const nextLink = document.querySelector("[data-post-next]");
+                    if (nextLink) location.href = nextLink.href;
+                } else if (e.key === "c" || e.key === "C") {
+                    const comments = document.getElementById("comments") || document.querySelector(".giscus");
+                    if (comments) comments.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
             });
         });
     </script>

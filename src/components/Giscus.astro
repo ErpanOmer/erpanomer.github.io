@@ -7,7 +7,11 @@ const {
 } = Astro.props;
 ---
 
-<section class="giscus mt-12">
+<section id="comments" class="giscus mt-12 pt-8 border-t border-gh-border/70 scroll-mt-24">
+  <div class="mb-6">
+    <p class="eyebrow">COMMENTS</p>
+    <h2 class="mt-2 text-lg sm:text-xl font-semibold text-[#f0f3f6]">评论交流</h2>
+  </div>
   <script
     src="https://giscus.app/client.js"
     data-repo={repo}

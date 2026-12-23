@@ -1,6 +1,6 @@
 import { getCollection } from 'astro:content';
 import type { PostSummary, CatalogOptions } from './public-posts';
-import { queryPublicPosts, queryPublicPostMetadata } from './public-posts';
+import { queryPublicPosts, queryPublicPostMetadata, queryAdjacentPosts, type AdjacentPosts } from './public-posts';
 import {
     readCatalogCache,
     deleteEdgeCacheKeys,
@@ -118,6 +118,19 @@ export async function getCatalog(
         throw new Error('Catalog data source changed; please retry.');
     }
     return metadata ? { ...page, meta: metadata.meta } : page;
+}
+
+export async function getAdjacentPosts(
+    db: D1Database | undefined,
+    slug: string,
+    cache?: CatalogCacheContext,
+): Promise<AdjacentPosts> {
+    const { posts: staticPosts, revision } = await getStaticCatalog();
+    return readCatalogCache(
+        db ? cache : undefined,
+        ['adjacent', revision, slug],
+        () => queryAdjacentPosts(db, staticPosts, slug, { allowMissingTable: import.meta.env.DEV }),
+    );
 }
 
 /**

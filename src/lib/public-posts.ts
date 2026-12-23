@@ -36,6 +36,16 @@ export interface CatalogPage {
     source: 'combined' | 'static';
     meta?: CatalogMeta;
 }
+export interface AdjacentPostLink {
+    slug: string;
+    title: string;
+    pubDate: string;
+}
+export interface AdjacentPosts {
+    prev: AdjacentPostLink | null;
+    next: AdjacentPostLink | null;
+    source: CatalogPage['source'];
+}
 export class CatalogInputError extends Error {}
 interface Cursor {
     v: 1;
@@ -253,4 +263,75 @@ function staticPage(posts: PostSummary[], options: CatalogOptions, limit: number
             tags: [...tags].map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count || (a.name < b.name ? -1 : 1)) };
     }
     return page;
+}
+
+const ADJACENT_SQL = `/* public-catalog:adjacent:v1 */ ${CATALOG_CTE.replaceAll('static_posts', 'catalog_adjacent_static')},
+current_post AS (
+    SELECT slug, date_ms FROM effective WHERE slug = ?4 LIMIT 1
+)
+SELECT * FROM (
+    SELECT 'prev' AS dir, e.slug, e.title, e.date_ms
+    FROM effective e, current_post c
+    WHERE e.date_ms > c.date_ms OR (e.date_ms = c.date_ms AND e.slug > c.slug)
+    ORDER BY e.date_ms ASC, e.slug COLLATE BINARY ASC
+    LIMIT 1
+)
+UNION ALL
+SELECT * FROM (
+    SELECT 'next' AS dir, e.slug, e.title, e.date_ms
+    FROM effective e, current_post c
+    WHERE e.date_ms < c.date_ms OR (e.date_ms = c.date_ms AND e.slug < c.slug)
+    ORDER BY e.date_ms DESC, e.slug COLLATE BINARY DESC
+    LIMIT 1
+)`;
+
+function staticAdjacentPosts(staticPosts: PostSummary[], slug: string): AdjacentPosts {
+    const sorted = [...staticPosts].sort(
+        (a, b) => Date.parse(b.pubDate) - Date.parse(a.pubDate) || (a.slug < b.slug ? 1 : a.slug > b.slug ? -1 : 0),
+    );
+    const index = sorted.findIndex((post) => post.slug === slug);
+    if (index === -1) return { prev: null, next: null, source: 'static' };
+    const toLink = (post: PostSummary | undefined): AdjacentPostLink | null =>
+        post ? { slug: post.slug, title: post.title, pubDate: post.pubDate } : null;
+    return {
+        prev: toLink(sorted[index - 1]),
+        next: toLink(sorted[index + 1]),
+        source: 'static',
+    };
+}
+
+/**
+ * Fetches previous (newer) and next (older) published articles matching the default `latest` ordering.
+ */
+export async function queryAdjacentPosts(
+    db: D1Database | undefined,
+    staticPosts: PostSummary[],
+    slug: string,
+    config: { allowMissingTable?: boolean } = {},
+): Promise<AdjacentPosts> {
+    if (!db) return staticAdjacentPosts(staticPosts, slug);
+    try {
+        const result = await db
+            .prepare(ADJACENT_SQL)
+            .bind(staticJson(staticPosts), '', '', slug)
+            .all();
+        const rows = (result.results || []) as Array<{ dir: string; slug: string; title: string; date_ms: number }>;
+        let prev: AdjacentPostLink | null = null;
+        let next: AdjacentPostLink | null = null;
+        for (const row of rows) {
+            const link: AdjacentPostLink = {
+                slug: row.slug,
+                title: row.title,
+                pubDate: new Date(row.date_ms).toISOString(),
+            };
+            if (row.dir === 'prev') prev = link;
+            else if (row.dir === 'next') next = link;
+        }
+        return { prev, next, source: 'combined' };
+    } catch (error) {
+        if (config.allowMissingTable && /no such table:\s*posts\b/i.test(String(error))) {
+            return staticAdjacentPosts(staticPosts, slug);
+        }
+        throw error;
+    }
 }
